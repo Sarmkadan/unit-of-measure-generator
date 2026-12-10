@@ -170,6 +170,26 @@ public class GeneratorCompileTests
     }
 
     [Fact]
+    public void DoubleToInteger_ThrowsOverflowForNaNAndOutOfRangeValues()
+    {
+        var value = Run("""
+            static string Probe(Func<long> convert)
+            {
+                try { return convert().ToString(CultureInfo.InvariantCulture); }
+                catch (OverflowException) { return "overflow"; }
+            }
+
+            return Probe(() => new Seconds(double.NaN).ToMilliseconds().Value) + "|"
+                + Probe(() => new Seconds(double.PositiveInfinity).ToMilliseconds().Value) + "|"
+                + Probe(() => new Seconds(1e16).ToMilliseconds().Value) + "|"
+                + Probe(() => new Seconds(1e15).ToMilliseconds().Value) + "|"
+                + Probe(() => new Seconds(-9e15).ToMilliseconds().Value);
+            """, TestSources.Milliseconds);
+
+        Assert.Equal("overflow|overflow|overflow|1000000000000000000|-9000000000000000000", value);
+    }
+
+    [Fact]
     public void DuplicateDimension_ReportsUomg006AndDoesNotCollide()
     {
         var result = GeneratorHarness.Run(TestSources.DuplicateDimension);

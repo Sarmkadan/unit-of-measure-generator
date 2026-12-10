@@ -66,6 +66,41 @@ public class PacksRuntimeTests
     }
 
     [Fact]
+    public void Storage_AdditionOverflowsInsteadOfWrapping()
+    {
+        Assert.Equal(long.MaxValue, (new Bytes(long.MaxValue - 1) + new Bytes(1)).Value);
+        Assert.Throws<OverflowException>(() => new Bytes(long.MaxValue) + new Bytes(1));
+    }
+
+    [Fact]
+    public void Storage_NegatingMinValueThrows()
+    {
+        Assert.Equal(long.MaxValue, (-new Bytes(-long.MaxValue)).Value);
+        Assert.Throws<OverflowException>(() => -new Bytes(long.MinValue));
+    }
+
+    [Fact]
+    public void Storage_NegativeBytesDownscaleTowardNegativeInfinity()
+    {
+        Assert.Equal(-1L, new Bytes(-1).ToKibibytes().Value);
+        Assert.Equal(-1L, new Bytes(-1024).ToKibibytes().Value);
+        Assert.Equal(-2L, new Bytes(-1025).ToKibibytes().Value);
+        Assert.Equal(0L, new Bytes(1023).ToKibibytes().Value);
+        Assert.Equal(-1L, (new Bytes(-1) / 2).Value);
+    }
+
+    [Fact]
+    public void Audio_SamplesToFrames_RejectsNaNAndOutOfRange()
+    {
+        Assert.Throws<OverflowException>(() => new Samples(double.NaN).ToFrames());
+        Assert.Throws<OverflowException>(() => new Samples(double.PositiveInfinity).ToFrames());
+        Assert.Throws<OverflowException>(() => new Samples(1e19).ToFrames());
+        Assert.Throws<OverflowException>(() => new Samples(9223372036854775808d).ToFrames());
+        Assert.Equal(9223372036854774784L, new Samples(9223372036854774784d).ToFrames().Value);
+        Assert.Equal(long.MinValue, new Samples(-9223372036854775808d).ToFrames().Value);
+    }
+
+    [Fact]
     public void Storage_ThroughputDividesBytesByTime()
     {
         BytesPerSecond rate = new Mebibytes(10).ToBytes() / new StorageSeconds(4);

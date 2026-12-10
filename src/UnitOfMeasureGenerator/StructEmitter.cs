@@ -69,6 +69,10 @@ internal static class StructEmitter
         w.Line($"public static {name} MaxValue => new({t}.MaxValue);");
         w.Line($"public static {name} From({t} value) => new(value);");
         w.Line();
+        if (model.IsInteger)
+        {
+            EmitIntegerHelpers(w, name);
+        }
 
         if (model.IsLogarithmic)
         {
@@ -97,12 +101,12 @@ internal static class StructEmitter
         w.Line($"public static {name} Max({name} left, {name} right) => left.Value >= right.Value ? left : right;");
         w.Line();
         w.Line($"public static {name} operator +({name} value) => value;");
-        w.Line($"public static {name} operator -({name} value) => new(-value.Value);");
-        w.Line($"public static {name} operator +({name} left, {name} right) => new(left.Value + right.Value);");
-        w.Line($"public static {name} operator -({name} left, {name} right) => new(left.Value - right.Value);");
-        w.Line($"public static {name} operator *({name} left, {t} right) => new(left.Value * right);");
-        w.Line($"public static {name} operator *({t} left, {name} right) => new(left * right.Value);");
-        w.Line($"public static {name} operator /({name} left, {t} right) => new(left.Value / right);");
+        w.Line($"public static {name} operator -({name} value) => new({Checked("-value.Value", unit)});");
+        w.Line($"public static {name} operator +({name} left, {name} right) => new({Checked("left.Value + right.Value", unit)});");
+        w.Line($"public static {name} operator -({name} left, {name} right) => new({Checked("left.Value - right.Value", unit)});");
+        w.Line($"public static {name} operator *({name} left, {t} right) => new({Checked("left.Value * right", unit)});");
+        w.Line($"public static {name} operator *({t} left, {name} right) => new({Checked("left * right.Value", unit)});");
+        w.Line($"public static {name} operator /({name} left, {t} right) => new({(unit.Model.IsInteger ? "FloorDivide(left.Value, right)" : "left.Value / right")});");
         w.Line($"public static double operator /({name} left, {name} right) => (double)left.Value / right.Value;");
         w.Line();
     }
@@ -177,7 +181,7 @@ internal static class StructEmitter
 
         if (op == "*" && bothInteger && result.Model.IsInteger)
         {
-            expression = "left.Value * right.Value";
+            expression = "checked(left.Value * right.Value)";
         }
         else
         {
@@ -202,7 +206,7 @@ internal static class StructEmitter
             }
             else if (unit.Model.IsInteger && target.Model.IsInteger && IsWhole(1d / ratio))
             {
-                expression = $"Value / {(long)Math.Round(1d / ratio)}L";
+                expression = $"FloorDivide(Value, {(long)Math.Round(1d / ratio)}L)";
             }
             else
             {
@@ -293,8 +297,29 @@ internal static class StructEmitter
         w.Close();
     }
 
+    private static void EmitIntegerHelpers(CodeWriter w, string name)
+    {
+        w.Open("internal static long RoundChecked(double value)");
+        w.Line("var rounded = global::System.Math.Round(value);");
+        w.Open("if (!(rounded >= -9223372036854775808d && rounded < 9223372036854775808d))");
+        w.Line($"throw new global::System.OverflowException(\"The value is NaN or outside the Int64 range of {name}.\");");
+        w.Close();
+        w.Line("return (long)rounded;");
+        w.Close();
+        w.Line();
+        w.Open("private static long FloorDivide(long dividend, long divisor)");
+        w.Line("var quotient = dividend / divisor;");
+        w.Line("return (dividend % divisor != 0) && ((dividend < 0) != (divisor < 0)) ? quotient - 1 : quotient;");
+        w.Close();
+        w.Line();
+    }
+
+    /// <summary>Wraps an integer-unit expression in <c>checked</c> so overflow throws instead of wrapping.</summary>
+    private static string Checked(string expression, ResolvedUnit unit) =>
+        unit.Model.IsInteger ? $"checked({expression})" : expression;
+
     private static string Narrow(string doubleExpression, ResolvedUnit target) =>
-        target.Model.IsInteger ? $"(long)global::System.Math.Round({doubleExpression})" : doubleExpression;
+        target.Model.IsInteger ? $"{target.Name}.RoundChecked({doubleExpression})" : doubleExpression;
 
     private static bool IsWhole(double value) =>
         value >= 1d && Math.Abs(value - Math.Round(value)) < 1e-9 && value < long.MaxValue;

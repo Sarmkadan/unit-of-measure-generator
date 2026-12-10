@@ -29,22 +29,38 @@ public readonly partial record struct Bytes(long Value)
     public static Bytes MaxValue => new(long.MaxValue);
     public static Bytes From(long value) => new(value);
 
+    internal static long RoundChecked(double value)
+    {
+        var rounded = global::System.Math.Round(value);
+        if (!(rounded >= -9223372036854775808d && rounded < 9223372036854775808d))
+        {
+            throw new global::System.OverflowException("The value is NaN or outside the Int64 range of Bytes.");
+        }
+        return (long)rounded;
+    }
+
+    private static long FloorDivide(long dividend, long divisor)
+    {
+        var quotient = dividend / divisor;
+        return (dividend % divisor != 0) && ((dividend < 0) != (divisor < 0)) ? quotient - 1 : quotient;
+    }
+
     public static Bytes AdditiveIdentity => Zero;
     public static Bytes Abs(Bytes value) => new(global::System.Math.Abs(value.Value));
     public static Bytes Min(Bytes left, Bytes right) => left.Value <= right.Value ? left : right;
     public static Bytes Max(Bytes left, Bytes right) => left.Value >= right.Value ? left : right;
 
     public static Bytes operator +(Bytes value) => value;
-    public static Bytes operator -(Bytes value) => new(-value.Value);
-    public static Bytes operator +(Bytes left, Bytes right) => new(left.Value + right.Value);
-    public static Bytes operator -(Bytes left, Bytes right) => new(left.Value - right.Value);
-    public static Bytes operator *(Bytes left, long right) => new(left.Value * right);
-    public static Bytes operator *(long left, Bytes right) => new(left * right.Value);
-    public static Bytes operator /(Bytes left, long right) => new(left.Value / right);
+    public static Bytes operator -(Bytes value) => new(checked(-value.Value));
+    public static Bytes operator +(Bytes left, Bytes right) => new(checked(left.Value + right.Value));
+    public static Bytes operator -(Bytes left, Bytes right) => new(checked(left.Value - right.Value));
+    public static Bytes operator *(Bytes left, long right) => new(checked(left.Value * right));
+    public static Bytes operator *(long left, Bytes right) => new(checked(left * right.Value));
+    public static Bytes operator /(Bytes left, long right) => new(FloorDivide(left.Value, right));
     public static double operator /(Bytes left, Bytes right) => (double)left.Value / right.Value;
 
     /// <summary>Converts to Kibibytes (KiB).</summary>
-    public Kibibytes ToKibibytes() => new(Value / 1024L);
+    public Kibibytes ToKibibytes() => new(FloorDivide(Value, 1024L));
     public static explicit operator Kibibytes(Bytes value) => value.ToKibibytes();
 
     public int CompareTo(Bytes other) => Value.CompareTo(other.Value);

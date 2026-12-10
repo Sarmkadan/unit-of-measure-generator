@@ -69,4 +69,16 @@ internal static class TestSources
         {
         }
         """;
+
+    public const string Milliseconds = """
+        using UnitOfMeasure;
+
+        namespace Demo;
+
+        [Unit("Seconds")]
+        [Unit("Milliseconds", Symbol = "ms", Of = typeof(Seconds), Scale = 0.001, Integer = true)]
+        public static partial class Timing
+        {
+        }
+        """;
 }

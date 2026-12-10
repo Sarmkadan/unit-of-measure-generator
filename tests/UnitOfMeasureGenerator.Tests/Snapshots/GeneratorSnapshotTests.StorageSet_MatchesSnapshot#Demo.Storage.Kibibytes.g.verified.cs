@@ -29,18 +29,34 @@ public readonly partial record struct Kibibytes(long Value)
     public static Kibibytes MaxValue => new(long.MaxValue);
     public static Kibibytes From(long value) => new(value);
 
+    internal static long RoundChecked(double value)
+    {
+        var rounded = global::System.Math.Round(value);
+        if (!(rounded >= -9223372036854775808d && rounded < 9223372036854775808d))
+        {
+            throw new global::System.OverflowException("The value is NaN or outside the Int64 range of Kibibytes.");
+        }
+        return (long)rounded;
+    }
+
+    private static long FloorDivide(long dividend, long divisor)
+    {
+        var quotient = dividend / divisor;
+        return (dividend % divisor != 0) && ((dividend < 0) != (divisor < 0)) ? quotient - 1 : quotient;
+    }
+
     public static Kibibytes AdditiveIdentity => Zero;
     public static Kibibytes Abs(Kibibytes value) => new(global::System.Math.Abs(value.Value));
     public static Kibibytes Min(Kibibytes left, Kibibytes right) => left.Value <= right.Value ? left : right;
     public static Kibibytes Max(Kibibytes left, Kibibytes right) => left.Value >= right.Value ? left : right;
 
     public static Kibibytes operator +(Kibibytes value) => value;
-    public static Kibibytes operator -(Kibibytes value) => new(-value.Value);
-    public static Kibibytes operator +(Kibibytes left, Kibibytes right) => new(left.Value + right.Value);
-    public static Kibibytes operator -(Kibibytes left, Kibibytes right) => new(left.Value - right.Value);
-    public static Kibibytes operator *(Kibibytes left, long right) => new(left.Value * right);
-    public static Kibibytes operator *(long left, Kibibytes right) => new(left * right.Value);
-    public static Kibibytes operator /(Kibibytes left, long right) => new(left.Value / right);
+    public static Kibibytes operator -(Kibibytes value) => new(checked(-value.Value));
+    public static Kibibytes operator +(Kibibytes left, Kibibytes right) => new(checked(left.Value + right.Value));
+    public static Kibibytes operator -(Kibibytes left, Kibibytes right) => new(checked(left.Value - right.Value));
+    public static Kibibytes operator *(Kibibytes left, long right) => new(checked(left.Value * right));
+    public static Kibibytes operator *(long left, Kibibytes right) => new(checked(left * right.Value));
+    public static Kibibytes operator /(Kibibytes left, long right) => new(FloorDivide(left.Value, right));
     public static double operator /(Kibibytes left, Kibibytes right) => (double)left.Value / right.Value;
 
     /// <summary>Converts to Bytes (B).</summary>
