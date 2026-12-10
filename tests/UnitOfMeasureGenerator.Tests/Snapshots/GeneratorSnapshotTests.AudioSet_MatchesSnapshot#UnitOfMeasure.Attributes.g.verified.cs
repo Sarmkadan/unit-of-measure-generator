@@ -28,6 +28,12 @@ namespace UnitOfMeasure
         public bool Logarithmic { get; set; }
 
         public double LogFactor { get; set; } = 20d;
+
+        /// <summary>
+        /// Marks a unit as another name for the canonical unit of its dimension. Requires <see cref="Of"/> and a
+        /// resolved scale of 1; an alias is never canonical and converts implicitly into the canonical unit (explicitly back).
+        /// </summary>
+        public bool Alias { get; set; }
     }
 
     /// <summary>

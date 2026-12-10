@@ -209,9 +209,14 @@ internal static class StructEmitter
                 expression = Narrow($"Value * {CodeWriter.Literal(ratio)}", target);
             }
 
+            // Only alias -> canonical is implicit. Two-way implicit conversions would make mixed operators
+            // such as energy + work ambiguous (CS0034), because both operand types would offer a candidate.
+            var implicitConversion = unit.Model.IsAlias && target.IsCanonical;
             w.Line($"/// <summary>Converts to {target.Name} ({target.Model.Symbol}).</summary>");
             w.Line($"public {target.Name} To{target.Name}() => new({expression});");
-            w.Line($"public static explicit operator {target.Name}({unit.Name} value) => value.To{target.Name}();");
+            w.Line(implicitConversion
+                ? $"public static implicit operator {target.Name}({unit.Name} value) => value.To{target.Name}();"
+                : $"public static explicit operator {target.Name}({unit.Name} value) => value.To{target.Name}();");
         }
 
         if (any)

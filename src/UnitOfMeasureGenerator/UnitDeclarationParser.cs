@@ -70,6 +70,7 @@ internal static class UnitDeclarationParser
         var isInteger = false;
         var isLog = false;
         var logFactor = 20d;
+        var isAlias = false;
         foreach (var (key, expression) in Named(attribute))
         {
             switch (key)
@@ -79,6 +80,9 @@ internal static class UnitDeclarationParser
                     break;
                 case "Of":
                     of = TypeOfName(expression);
+                    break;
+                case "Alias":
+                    isAlias = Constant(expression, model, ct) is true;
                     break;
                 case "Scale":
                     scale = ToDouble(Constant(expression, model, ct)) ?? double.NaN;
@@ -119,7 +123,8 @@ internal static class UnitDeclarationParser
             null,
             null,
             null,
-            location);
+            location,
+            isAlias);
     }
 
     private static UnitModel? ParseDerived(AttributeSyntax attribute, SemanticModel model, List<DiagnosticInfo> diagnostics, CancellationToken ct)

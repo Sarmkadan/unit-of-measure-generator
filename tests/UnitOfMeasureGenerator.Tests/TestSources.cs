@@ -18,6 +18,46 @@ internal static class TestSources
         }
         """;
 
+    /// <summary>Energy and Work share one dimension (kg·m²/s²) through two derived routes; only Energy is canonical.</summary>
+    public const string DuplicateDimension = """
+        using UnitOfMeasure;
+
+        namespace Demo;
+
+        [Unit("Seconds")]
+        [Unit("Meters")]
+        [Unit("Kilograms")]
+        [DerivedUnit("Velocity", typeof(Meters), "/", typeof(Seconds))]
+        [DerivedUnit("Momentum", typeof(Kilograms), "*", typeof(Velocity))]
+        [DerivedUnit("Acceleration", typeof(Velocity), "/", typeof(Seconds))]
+        [DerivedUnit("Force", typeof(Kilograms), "*", typeof(Acceleration))]
+        [DerivedUnit("Energy", typeof(Force), "*", typeof(Meters))]
+        [DerivedUnit("Work", typeof(Momentum), "*", typeof(Velocity))]
+        public static partial class Physics
+        {
+        }
+        """;
+
+    /// <summary>Same as <see cref="DuplicateDimension"/>, with Work declared as an alias of Energy.</summary>
+    public const string Alias = """
+        using UnitOfMeasure;
+
+        namespace Demo;
+
+        [Unit("Seconds")]
+        [Unit("Meters")]
+        [Unit("Kilograms")]
+        [DerivedUnit("Velocity", typeof(Meters), "/", typeof(Seconds))]
+        [DerivedUnit("Momentum", typeof(Kilograms), "*", typeof(Velocity))]
+        [DerivedUnit("Acceleration", typeof(Velocity), "/", typeof(Seconds))]
+        [DerivedUnit("Force", typeof(Kilograms), "*", typeof(Acceleration))]
+        [DerivedUnit("Energy", typeof(Force), "*", typeof(Meters))]
+        [Unit("Work", Of = typeof(Energy), Alias = true)]
+        public static partial class Physics
+        {
+        }
+        """;
+
     public const string Storage = """
         using UnitOfMeasure;
 

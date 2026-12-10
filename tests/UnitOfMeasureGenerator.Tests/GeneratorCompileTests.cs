@@ -170,6 +170,63 @@ public class GeneratorCompileTests
     }
 
     [Fact]
+    public void DuplicateDimension_ReportsUomg006AndDoesNotCollide()
+    {
+        var result = GeneratorHarness.Run(TestSources.DuplicateDimension);
+
+        var diagnostic = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal("UOMG006", diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.DoesNotContain(result.CompileErrors, d => d.Id is "CS0111" or "CS0034");
+        Assert.Empty(result.CompileErrors);
+    }
+
+    [Fact]
+    public void Alias_ConvertsImplicitlyIntoCanonicalUnit()
+    {
+        var value = GeneratorHarness.Execute(
+            GeneratorHarness.Run(TestSources.Alias, """
+                namespace Demo;
+                public static class Program
+                {
+                    public static object Main()
+                    {
+                        Work work = new Work(5);
+                        Energy energy = work;
+                        Work back = (Work)energy;
+                        return energy.Value + "|" + back.Value;
+                    }
+                }
+                """),
+            "Demo.Program",
+            "Main");
+
+        Assert.Equal("5|5", value);
+    }
+
+    [Fact]
+    public void Alias_MixedOperandsResolveWithoutAmbiguity()
+    {
+        var value = GeneratorHarness.Execute(
+            GeneratorHarness.Run(TestSources.Alias, """
+                namespace Demo;
+                public static class Program
+                {
+                    public static object Main()
+                    {
+                        var left = (new Energy(2) + new Work(3)).Value;
+                        var right = (new Work(3) + new Energy(2)).Value;
+                        return left + "|" + right;
+                    }
+                }
+                """),
+            "Demo.Program",
+            "Main");
+
+        Assert.Equal("5|5", value);
+    }
+
+    [Fact]
     public void NonStaticClass_ReportsUomg005()
     {
         var result = GeneratorHarness.Run("""

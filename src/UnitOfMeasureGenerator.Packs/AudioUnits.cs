@@ -11,7 +11,7 @@ namespace UnitOfMeasureGenerator.Packs.Audio;
 [Unit("Hertz", Symbol = "Hz")]
 [Unit("Kilohertz", Symbol = "kHz", Of = typeof(Hertz), Scale = 1000)]
 [DerivedUnit("Samples", typeof(Hertz), "*", typeof(Seconds), Symbol = "smp")]
-[Unit("Frames", Symbol = "frames", Of = typeof(Samples), Integer = true)]
+[Unit("Frames", Symbol = "frames", Of = typeof(Samples), Integer = true, Alias = true)]
 [Unit("DecibelsFullScale", Symbol = "dBFS", Logarithmic = true, LogFactor = 20)]
 public static partial class AudioUnits
 {

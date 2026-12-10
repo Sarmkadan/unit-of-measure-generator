@@ -42,13 +42,17 @@ internal sealed class UnitGraph
         _canonical = new Dictionary<DimensionVector, ResolvedUnit>();
         foreach (var unit in units)
         {
-            if (!unit.Model.IsLogarithmic && Math.Abs(unit.Scale - 1d) < 1e-12 && !_canonical.ContainsKey(unit.Dimension))
+            if (CanBeCanonical(unit) && !_canonical.ContainsKey(unit.Dimension))
             {
                 unit.IsCanonical = true;
                 _canonical.Add(unit.Dimension, unit);
             }
         }
     }
+
+    /// <summary>Gets a value indicating whether the unit may represent its dimension in arithmetic: linear, scale 1 and not an alias.</summary>
+    public static bool CanBeCanonical(ResolvedUnit unit) =>
+        !unit.Model.IsLogarithmic && !unit.Model.IsAlias && Math.Abs(unit.Scale - 1d) < 1e-12;
 
     public IReadOnlyList<ResolvedUnit> Units { get; }
 
@@ -98,7 +102,42 @@ internal static class UnitGraphBuilder
             }
         }
 
+        ValidateDimensions(result, diagnostics);
         return new UnitGraph(result, diagnostics);
+    }
+
+    /// <summary>
+    /// Checks aliases against the canonical unit of their dimension, and reports every other scale-1 linear unit
+    /// that shares a dimension with an earlier canonical unit. The canonical unit is the first such unit in declaration order.
+    /// </summary>
+    private static void ValidateDimensions(List<ResolvedUnit> units, List<DiagnosticInfo> diagnostics)
+    {
+        var canonical = new Dictionary<DimensionVector, ResolvedUnit>();
+        foreach (var unit in units.Where(UnitGraph.CanBeCanonical))
+        {
+            if (!canonical.ContainsKey(unit.Dimension))
+            {
+                canonical.Add(unit.Dimension, unit);
+            }
+        }
+
+        foreach (var unit in units.Where(u => u.Model.IsAlias))
+        {
+            if (unit.Model.Kind != UnitKind.Scaled
+                || Math.Abs(unit.Scale - 1d) >= 1e-12
+                || !canonical.ContainsKey(unit.Dimension))
+            {
+                diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidDeclaration, unit.Model.Location, unit.Name, "an alias must be declared with Of, resolve to scale 1 and share its dimension with a canonical unit"));
+            }
+        }
+
+        foreach (var unit in units.Where(u => !u.Model.IsAlias && UnitGraph.CanBeCanonical(u)))
+        {
+            if (canonical.TryGetValue(unit.Dimension, out var first) && !ReferenceEquals(first, unit))
+            {
+                diagnostics.Add(DiagnosticInfo.Create(Descriptors.DuplicateDimension, unit.Model.Location, unit.Name, first.Name));
+            }
+        }
     }
 
     private static ResolvedUnit? Resolve(

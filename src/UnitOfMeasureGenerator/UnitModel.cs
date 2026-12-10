@@ -31,7 +31,8 @@ internal sealed record UnitModel(
     string? Left,
     string? Operator,
     string? Right,
-    LocationInfo? Location);
+    LocationInfo? Location,
+    bool IsAlias = false);
 
 /// <summary>All units declared on a single partial static class.</summary>
 internal sealed record UnitSetModel(

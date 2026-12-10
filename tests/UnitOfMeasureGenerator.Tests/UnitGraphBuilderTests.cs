@@ -11,6 +11,9 @@ public class UnitGraphBuilderTests
     private static UnitModel Derived(string name, string left, string op, string right) =>
         new(name, name, UnitKind.Derived, null, 1, false, false, 20, left, op, right, null);
 
+    private static UnitModel Alias(string name, string of, double scale = 1) =>
+        new(name, name, UnitKind.Scaled, of, scale, false, false, 20, null, null, null, null, IsAlias: true);
+
     [Fact]
     public void ScaledChain_MultipliesScales()
     {
@@ -40,6 +43,46 @@ public class UnitGraphBuilderTests
         var unit = graph.Units.Single(u => u.Name == "BPerMs");
         Assert.Equal(1000d, unit.Scale, 9);
         Assert.False(unit.IsCanonical);
+    }
+
+    [Fact]
+    public void SecondLinearUnitWithSameDimension_ReportsUomg006AndIsNotCanonical()
+    {
+        var graph = UnitGraphBuilder.Build(new[]
+        {
+            Base("Bytes"), Base("Seconds"),
+            Derived("Throughput", "Bytes", "/", "Seconds"),
+            Derived("Rate", "Bytes", "/", "Seconds"),
+        });
+
+        var diagnostic = Assert.Single(graph.Diagnostics);
+        Assert.Equal("UOMG006", diagnostic.Id);
+        Assert.Equal(new[] { "Rate", "Throughput" }, diagnostic.Arguments.ToArray());
+        Assert.True(graph.Units.Single(u => u.Name == "Throughput").IsCanonical);
+        Assert.False(graph.Units.Single(u => u.Name == "Rate").IsCanonical);
+    }
+
+    [Fact]
+    public void Alias_DoesNotReportUomg006AndNeverBecomesCanonical()
+    {
+        var graph = UnitGraphBuilder.Build(new[]
+        {
+            Alias("Rate", "Throughput"),
+            Derived("Throughput", "Bytes", "/", "Seconds"),
+            Base("Bytes"), Base("Seconds"),
+        });
+
+        Assert.Empty(graph.Diagnostics);
+        Assert.False(graph.Units.Single(u => u.Name == "Rate").IsCanonical);
+        Assert.True(graph.Units.Single(u => u.Name == "Throughput").IsCanonical);
+    }
+
+    [Fact]
+    public void Alias_WithScale_ReportsUomg004()
+    {
+        var graph = UnitGraphBuilder.Build(new[] { Base("Seconds"), Alias("Milliseconds", "Seconds", 0.001) });
+
+        Assert.Equal("UOMG004", Assert.Single(graph.Diagnostics).Id);
     }
 
     [Fact]
