@@ -103,7 +103,26 @@ internal static class UnitGraphBuilder
         }
 
         ValidateDimensions(result, diagnostics);
+        ValidateSymbols(result, diagnostics);
         return new UnitGraph(result, diagnostics);
+    }
+
+    /// <summary>Reports every unit whose symbol was already used by an earlier unit of the same dimension.</summary>
+    private static void ValidateSymbols(List<ResolvedUnit> units, List<DiagnosticInfo> diagnostics)
+    {
+        var bySymbol = new Dictionary<(DimensionVector Dimension, string Symbol), ResolvedUnit>();
+        foreach (var unit in units)
+        {
+            var key = (unit.Dimension, unit.Model.Symbol);
+            if (bySymbol.TryGetValue(key, out var first))
+            {
+                diagnostics.Add(DiagnosticInfo.Create(Descriptors.DuplicateSymbol, unit.Model.Location, unit.Name, unit.Model.Symbol, first.Name));
+            }
+            else
+            {
+                bySymbol.Add(key, unit);
+            }
+        }
     }
 
     /// <summary>

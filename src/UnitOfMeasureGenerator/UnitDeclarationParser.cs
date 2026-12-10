@@ -111,9 +111,16 @@ internal static class UnitDeclarationParser
             return null;
         }
 
+        var effectiveSymbol = symbol ?? name;
+        if (SymbolProblem(effectiveSymbol) is { } symbolProblem)
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidSymbol, location, name, effectiveSymbol, symbolProblem));
+            return null;
+        }
+
         return new UnitModel(
             name,
-            string.IsNullOrWhiteSpace(symbol) ? name : symbol!,
+            effectiveSymbol,
             of is null ? UnitKind.Base : UnitKind.Scaled,
             of,
             scale,
@@ -162,9 +169,16 @@ internal static class UnitDeclarationParser
             }
         }
 
+        var effectiveSymbol = symbol ?? name;
+        if (SymbolProblem(effectiveSymbol) is { } symbolProblem)
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidSymbol, location, name, effectiveSymbol, symbolProblem));
+            return null;
+        }
+
         return new UnitModel(
             name,
-            string.IsNullOrWhiteSpace(symbol) ? name : symbol!,
+            effectiveSymbol,
             UnitKind.Derived,
             null,
             1d,
@@ -215,6 +229,32 @@ internal static class UnitDeclarationParser
         SimpleNameSyntax simple => simple.Identifier.ValueText,
         _ => type.ToString(),
     };
+
+    /// <summary>
+    /// Returns why <paramref name="symbol"/> cannot be used for parsing and formatting, or <c>null</c> if it can.
+    /// The generated TryParse strips the symbol from the end of the input, so a symbol that starts like a number
+    /// or looks like an exponent (<c>e</c>, <c>E3</c>) would let the same text read as different quantities.
+    /// </summary>
+    private static string? SymbolProblem(string symbol)
+    {
+        if (string.IsNullOrWhiteSpace(symbol))
+        {
+            return "the symbol must not be empty or whitespace";
+        }
+
+        var first = symbol[0];
+        if (first is >= '0' and <= '9' or '+' or '-' or '.' or ',')
+        {
+            return "the symbol must not start with a digit, a sign or a decimal separator";
+        }
+
+        if (first is 'e' or 'E' && symbol.Skip(1).All(c => c is '+' or '-' or (>= '0' and <= '9')))
+        {
+            return "the symbol looks like an exponent and would be ambiguous with a number";
+        }
+
+        return null;
+    }
 
     private static bool IsIdentifier(string name) =>
         SyntaxFacts.IsValidIdentifier(name) && SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None;

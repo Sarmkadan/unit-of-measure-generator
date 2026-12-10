@@ -121,6 +121,18 @@ public class GeneratorCompileTests
     }
 
     [Fact]
+    public void Parse_AcceptsOnlyItsOwnSymbol()
+    {
+        var value = Run("""
+            var seconds = Seconds.TryParse("5 ms", null, out _);
+            var milliseconds = Milliseconds.TryParse("5 ms", null, out var parsed);
+            return seconds + "|" + milliseconds + "|" + parsed.Value;
+            """);
+
+        Assert.Equal("False|True|5", value);
+    }
+
+    [Fact]
     public void Json_RoundTripsAsNumberAndAcceptsStrings()
     {
         var value = Run("""
@@ -244,6 +256,78 @@ public class GeneratorCompileTests
             "Main");
 
         Assert.Equal("5|5", value);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("5")]
+    [InlineData("+Hz")]
+    [InlineData("-Hz")]
+    [InlineData(".Hz")]
+    [InlineData(",Hz")]
+    [InlineData("e")]
+    [InlineData("E")]
+    [InlineData("E3")]
+    [InlineData("e-3")]
+    public void InvalidSymbol_ReportsUomg007(string symbol)
+    {
+        var result = GeneratorHarness.Run($$"""
+            using UnitOfMeasure;
+
+            namespace Demo;
+
+            [Unit("Things", Symbol = "{{symbol}}")]
+            public static partial class Units
+            {
+            }
+            """);
+
+        var diagnostic = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal("UOMG007", diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+    }
+
+    [Fact]
+    public void DuplicateSymbolInSameDimension_ReportsUomg008()
+    {
+        var result = GeneratorHarness.Run("""
+            using UnitOfMeasure;
+
+            namespace Demo;
+
+            [Unit("Seconds", Symbol = "s")]
+            [Unit("Milliseconds", Symbol = "s", Of = typeof(Seconds), Scale = 0.001)]
+            public static partial class Units
+            {
+            }
+            """);
+
+        var diagnostic = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal("UOMG008", diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        var message = diagnostic.GetMessage(CultureInfo.InvariantCulture);
+        Assert.Contains("'Milliseconds'", message, StringComparison.Ordinal);
+        Assert.Contains("'Seconds'", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SameSymbolInDifferentDimensions_IsAllowed()
+    {
+        var result = GeneratorHarness.Run("""
+            using UnitOfMeasure;
+
+            namespace Demo;
+
+            [Unit("Seconds", Symbol = "u")]
+            [Unit("Meters", Symbol = "u")]
+            public static partial class Units
+            {
+            }
+            """);
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompileErrors);
     }
 
     [Fact]

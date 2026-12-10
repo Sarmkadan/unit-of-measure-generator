@@ -30,6 +30,12 @@ internal static class Descriptors
     public static readonly DiagnosticDescriptor DuplicateDimension = new(
         "UOMG006", "Unit duplicates the dimension of another unit", "Unit '{0}' duplicates the dimension of '{1}', which is already canonical; declare it with Alias = true to convert implicitly", GeneratorCategory, DiagnosticSeverity.Warning, true);
 
+    public static readonly DiagnosticDescriptor InvalidSymbol = new(
+        "UOMG007", "Invalid unit symbol", "Unit '{0}' has invalid symbol '{1}': {2}", GeneratorCategory, DiagnosticSeverity.Error, true);
+
+    public static readonly DiagnosticDescriptor DuplicateSymbol = new(
+        "UOMG008", "Unit symbol duplicates another symbol in its dimension", "Unit '{0}' uses symbol '{1}', which '{2}' already uses in the same dimension", GeneratorCategory, DiagnosticSeverity.Error, true);
+
     public static readonly DiagnosticDescriptor ValueAcrossUnits = new(
         "UOM001", "Raw value passed across units", "'{0}.Value' is passed into '{1}'; convert the quantity instead of reinterpreting its number", UsageCategory, DiagnosticSeverity.Warning, true);
 
@@ -45,7 +51,7 @@ internal static class Descriptors
     private static readonly DiagnosticDescriptor[] All =
     {
         UnknownUnit, DuplicateUnit, CircularUnit, InvalidDeclaration, NotPartialStatic, DuplicateDimension,
-        ValueAcrossUnits, ComparisonAcrossUnits, ArithmeticAcrossUnits, LogarithmicLinearAddition,
+        InvalidSymbol, DuplicateSymbol, ValueAcrossUnits, ComparisonAcrossUnits, ArithmeticAcrossUnits, LogarithmicLinearAddition,
     };
 
     public static DiagnosticDescriptor ById(string id) =>
