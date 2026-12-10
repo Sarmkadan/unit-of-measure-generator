@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/UnitOfMeasureGenerator/">
+    <Project Path="src/UnitOfMeasureGenerator/UnitOfMeasureGenerator.csproj" />
+  </Folder>
+  <Folder Name="/src/UnitOfMeasureGenerator.Packs/">
+    <Project Path="src/UnitOfMeasureGenerator.Packs/UnitOfMeasureGenerator.Packs.csproj" />
+  </Folder>
+  <Folder Name="/tests/" />
+  <Folder Name="/tests/UnitOfMeasureGenerator.Tests/">
+    <Project Path="tests/UnitOfMeasureGenerator.Tests/UnitOfMeasureGenerator.Tests.csproj" />
+  </Folder>
+</Solution>
