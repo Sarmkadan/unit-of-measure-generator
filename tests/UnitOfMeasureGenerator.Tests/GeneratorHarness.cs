@@ -1,0 +1,90 @@
+using System.Collections.Immutable;
+using System.Reflection;
+using System.Runtime.Loader;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
+
+namespace UnitOfMeasureGenerator.Tests;
+
+/// <summary>
+/// Runs the generator and analyzer over in-memory sources, and compiles and executes the result.
+/// </summary>
+internal static class GeneratorHarness
+{
+    private static readonly Lazy<ImmutableArray<MetadataReference>> References = new(() =>
+        ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+            .Split(Path.PathSeparator)
+            .Where(p => Path.GetFileName(p).StartsWith("System", StringComparison.Ordinal) || Path.GetFileName(p) == "netstandard.dll")
+            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p))
+            .ToImmutableArray());
+
+    public static readonly CSharpParseOptions ParseOptions = new(LanguageVersion.Latest);
+
+    public static CSharpCompilation CreateCompilation(params string[] sources) =>
+        CSharpCompilation.Create(
+            "Generated" + Guid.NewGuid().ToString("N"),
+            sources.Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions, path: "Input.cs")),
+            References.Value,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+
+    public static GeneratorDriver CreateDriver() =>
+        CSharpGeneratorDriver.Create(
+            new[] { new UnitGenerator().AsSourceGenerator() },
+            parseOptions: ParseOptions,
+            driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
+
+    public static GeneratorResult Run(params string[] sources)
+    {
+        var compilation = CreateCompilation(sources);
+        var driver = CreateDriver().RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorDiagnostics);
+        return new GeneratorResult(driver, (CSharpCompilation)output, generatorDiagnostics);
+    }
+
+    public static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(params string[] sources)
+    {
+        var result = Run(sources);
+        result.AssertNoCompileErrors();
+        var withAnalyzer = result.Output.WithAnalyzers(ImmutableArray.Create<DiagnosticAnalyzer>(new UnitMixingAnalyzer()));
+        var diagnostics = await withAnalyzer.GetAnalyzerDiagnosticsAsync();
+        return diagnostics.OrderBy(d => d.Location.SourceSpan.Start).ToImmutableArray();
+    }
+
+    /// <summary>Compiles the generated output, loads it in an isolated context and invokes a static method.</summary>
+    public static object? Execute(GeneratorResult result, string typeName, string methodName)
+    {
+        result.AssertNoCompileErrors();
+        using var stream = new MemoryStream();
+        var emit = result.Output.Emit(stream);
+        Assert.True(emit.Success, string.Join(Environment.NewLine, emit.Diagnostics));
+        stream.Position = 0;
+        var context = new AssemblyLoadContext("uom-test", isCollectible: true);
+        try
+        {
+            var assembly = context.LoadFromStream(stream);
+            var method = assembly.GetType(typeName, throwOnError: true)!.GetMethod(methodName, BindingFlags.Public | BindingFlags.Static)!;
+            return method.Invoke(null, null);
+        }
+        finally
+        {
+            context.Unload();
+        }
+    }
+}
+
+internal sealed record GeneratorResult(GeneratorDriver Driver, CSharpCompilation Output, ImmutableArray<Diagnostic> GeneratorDiagnostics)
+{
+    public ImmutableArray<Diagnostic> CompileErrors =>
+        Output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToImmutableArray();
+
+    public void AssertNoCompileErrors()
+    {
+        Assert.Empty(GeneratorDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Empty(CompileErrors);
+    }
+
+    public string GeneratedSource(string hintSuffix) =>
+        Driver.GetRunResult().Results.Single().GeneratedSources
+            .Single(s => s.HintName.EndsWith(hintSuffix, StringComparison.Ordinal))
+            .SourceText.ToString();
+}
