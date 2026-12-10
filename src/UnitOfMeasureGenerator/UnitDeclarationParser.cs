@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace UnitOfMeasureGenerator;
+
+/// <summary>
+/// Reads <c>[Unit]</c> and <c>[DerivedUnit]</c> declarations from a class.
+/// Works on syntax plus constant folding, because <c>typeof(Hertz)</c> refers to a type that does not exist yet.
+/// </summary>
+internal static class UnitDeclarationParser
+{
+    public static UnitSetModel Parse(GeneratorAttributeSyntaxContext context, CancellationToken cancellationToken)
+    {
+        var classSyntax = (ClassDeclarationSyntax)context.TargetNode;
+        var symbol = (INamedTypeSymbol)context.TargetSymbol;
+        var diagnostics = new List<DiagnosticInfo>();
+
+        var isStatic = classSyntax.Modifiers.Any(SyntaxKind.StaticKeyword);
+        var isPartial = classSyntax.Modifiers.Any(SyntaxKind.PartialKeyword);
+        if (!isStatic || !isPartial)
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.NotPartialStatic, LocationInfo.From(classSyntax.Identifier.GetLocation()), symbol.Name));
+        }
+
+        var units = new List<UnitModel>();
+        foreach (var attribute in classSyntax.AttributeLists.SelectMany(l => l.Attributes))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var name = SimpleName(attribute.Name);
+            if (name is "Unit" or "UnitAttribute")
+            {
+                var unit = ParseUnit(attribute, context.SemanticModel, diagnostics, cancellationToken);
+                if (unit is not null)
+                {
+                    units.Add(unit);
+                }
+            }
+            else if (name is "DerivedUnit" or "DerivedUnitAttribute")
+            {
+                var unit = ParseDerived(attribute, context.SemanticModel, diagnostics, cancellationToken);
+                if (unit is not null)
+                {
+                    units.Add(unit);
+                }
+            }
+        }
+
+        var ns = symbol.ContainingNamespace.IsGlobalNamespace ? null : symbol.ContainingNamespace.ToDisplayString();
+        return new UnitSetModel(ns, symbol.Name, units.ToEquatableArray(), diagnostics.ToEquatableArray());
+    }
+
+    private static UnitModel? ParseUnit(AttributeSyntax attribute, SemanticModel model, List<DiagnosticInfo> diagnostics, CancellationToken ct)
+    {
+        var location = LocationInfo.From(attribute.GetLocation());
+        var positional = Positional(attribute);
+        if (positional.Count < 1 || Constant(positional[0], model, ct) is not string name || !IsIdentifier(name))
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidDeclaration, location, attribute.ToString(), "the first argument must be a valid C# identifier"));
+            return null;
+        }
+
+        string? symbol = null;
+        string? of = null;
+        var scale = 1d;
+        var isInteger = false;
+        var isLog = false;
+        var logFactor = 20d;
+        foreach (var (key, expression) in Named(attribute))
+        {
+            switch (key)
+            {
+                case "Symbol":
+                    symbol = Constant(expression, model, ct) as string;
+                    break;
+                case "Of":
+                    of = TypeOfName(expression);
+                    break;
+                case "Scale":
+                    scale = ToDouble(Constant(expression, model, ct)) ?? double.NaN;
+                    break;
+                case "Integer":
+                    isInteger = Constant(expression, model, ct) is true;
+                    break;
+                case "Logarithmic":
+                    isLog = Constant(expression, model, ct) is true;
+                    break;
+                case "LogFactor":
+                    logFactor = ToDouble(Constant(expression, model, ct)) ?? double.NaN;
+                    break;
+            }
+        }
+
+        if (double.IsNaN(scale) || double.IsInfinity(scale) || scale <= 0)
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidDeclaration, location, name, "Scale must be a positive finite constant"));
+            return null;
+        }
+
+        if (isLog && (double.IsNaN(logFactor) || logFactor <= 0))
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidDeclaration, location, name, "LogFactor must be a positive constant"));
+            return null;
+        }
+
+        return new UnitModel(
+            name,
+            string.IsNullOrWhiteSpace(symbol) ? name : symbol!,
+            of is null ? UnitKind.Base : UnitKind.Scaled,
+            of,
+            scale,
+            isInteger,
+            isLog,
+            logFactor,
+            null,
+            null,
+            null,
+            location);
+    }
+
+    private static UnitModel? ParseDerived(AttributeSyntax attribute, SemanticModel model, List<DiagnosticInfo> diagnostics, CancellationToken ct)
+    {
+        var location = LocationInfo.From(attribute.GetLocation());
+        var positional = Positional(attribute);
+        if (positional.Count != 4
+            || Constant(positional[0], model, ct) is not string name
+            || !IsIdentifier(name))
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidDeclaration, location, attribute.ToString(), "expected (name, typeof(Left), \"*\" or \"/\", typeof(Right))"));
+            return null;
+        }
+
+        var left = TypeOfName(positional[1]);
+        var op = Constant(positional[2], model, ct) as string;
+        var right = TypeOfName(positional[3]);
+        if (left is null || right is null || (op != "*" && op != "/"))
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidDeclaration, location, name, "expected (name, typeof(Left), \"*\" or \"/\", typeof(Right))"));
+            return null;
+        }
+
+        string? symbol = null;
+        var isInteger = false;
+        foreach (var (key, expression) in Named(attribute))
+        {
+            if (key == "Symbol")
+            {
+                symbol = Constant(expression, model, ct) as string;
+            }
+            else if (key == "Integer")
+            {
+                isInteger = Constant(expression, model, ct) is true;
+            }
+        }
+
+        return new UnitModel(
+            name,
+            string.IsNullOrWhiteSpace(symbol) ? name : symbol!,
+            UnitKind.Derived,
+            null,
+            1d,
+            isInteger,
+            false,
+            20d,
+            left,
+            op,
+            right,
+            location);
+    }
+
+    private static List<ExpressionSyntax> Positional(AttributeSyntax attribute) =>
+        attribute.ArgumentList?.Arguments
+            .Where(a => a.NameEquals is null && a.NameColon is null)
+            .Select(a => a.Expression)
+            .ToList() ?? new List<ExpressionSyntax>();
+
+    private static IEnumerable<(string Key, ExpressionSyntax Expression)> Named(AttributeSyntax attribute) =>
+        attribute.ArgumentList?.Arguments
+            .Where(a => a.NameEquals is not null)
+            .Select(a => (a.NameEquals!.Name.Identifier.ValueText, a.Expression))
+        ?? Enumerable.Empty<(string, ExpressionSyntax)>();
+
+    private static object? Constant(ExpressionSyntax expression, SemanticModel model, CancellationToken ct)
+    {
+        var value = model.GetConstantValue(expression, ct);
+        return value.HasValue ? value.Value : null;
+    }
+
+    private static double? ToDouble(object? value) => value switch
+    {
+        double d => d,
+        float f => f,
+        int i => i,
+        long l => l,
+        decimal m => (double)m,
+        _ => null,
+    };
+
+    private static string? TypeOfName(ExpressionSyntax expression) =>
+        expression is TypeOfExpressionSyntax typeOf ? SimpleName(typeOf.Type) : null;
+
+    private static string SimpleName(TypeSyntax type) => type switch
+    {
+        QualifiedNameSyntax qualified => qualified.Right.Identifier.ValueText,
+        AliasQualifiedNameSyntax alias => alias.Name.Identifier.ValueText,
+        SimpleNameSyntax simple => simple.Identifier.ValueText,
+        _ => type.ToString(),
+    };
+
+    private static bool IsIdentifier(string name) =>
+        SyntaxFacts.IsValidIdentifier(name) && SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None;
+}

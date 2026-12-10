@@ -1,0 +1,211 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace UnitOfMeasureGenerator;
+
+/// <summary>A unit with its dimension and scale resolved against the rest of the set.</summary>
+internal sealed class ResolvedUnit
+{
+    public ResolvedUnit(UnitModel model, DimensionVector dimension, double scale)
+    {
+        Model = model;
+        Dimension = dimension;
+        Scale = scale;
+    }
+
+    public UnitModel Model { get; }
+
+    public string Name => Model.Name;
+
+    /// <summary>Gets the dimension expressed in base units of this set.</summary>
+    public DimensionVector Dimension { get; }
+
+    /// <summary>Gets the factor that converts a value in this unit into the coherent (scale 1) unit of its dimension.</summary>
+    public double Scale { get; }
+
+    /// <summary>Gets a value indicating whether this unit is the representative unit of its dimension for arithmetic.</summary>
+    public bool IsCanonical { get; internal set; }
+
+    public string StorageType => Model.IsInteger ? "long" : "double";
+}
+
+/// <summary>The resolved unit set: every unit with its dimension, plus lookups used by the emitters.</summary>
+internal sealed class UnitGraph
+{
+    private readonly Dictionary<DimensionVector, ResolvedUnit> _canonical;
+
+    public UnitGraph(IReadOnlyList<ResolvedUnit> units, IReadOnlyList<DiagnosticInfo> diagnostics)
+    {
+        Units = units;
+        Diagnostics = diagnostics;
+        _canonical = new Dictionary<DimensionVector, ResolvedUnit>();
+        foreach (var unit in units)
+        {
+            if (!unit.Model.IsLogarithmic && Math.Abs(unit.Scale - 1d) < 1e-12 && !_canonical.ContainsKey(unit.Dimension))
+            {
+                unit.IsCanonical = true;
+                _canonical.Add(unit.Dimension, unit);
+            }
+        }
+    }
+
+    public IReadOnlyList<ResolvedUnit> Units { get; }
+
+    public IReadOnlyList<DiagnosticInfo> Diagnostics { get; }
+
+    /// <summary>Returns the canonical unit for a dimension, if the set declares one.</summary>
+    public ResolvedUnit? CanonicalFor(DimensionVector dimension) =>
+        _canonical.TryGetValue(dimension, out var unit) ? unit : null;
+
+    /// <summary>Returns the other linear units that share a dimension with <paramref name="unit"/>.</summary>
+    public IEnumerable<ResolvedUnit> SameDimension(ResolvedUnit unit) =>
+        Units.Where(u => !ReferenceEquals(u, unit) && !u.Model.IsLogarithmic && u.Dimension.Equals(unit.Dimension));
+}
+
+/// <summary>
+/// Resolves references between units (Of, Left, Right), computing dimension vectors and scale factors,
+/// and detects unknown, duplicate and circular declarations.
+/// </summary>
+internal static class UnitGraphBuilder
+{
+    public static UnitGraph Build(IEnumerable<UnitModel> models)
+    {
+        var diagnostics = new List<DiagnosticInfo>();
+        var byName = new Dictionary<string, UnitModel>(StringComparer.Ordinal);
+        var ordered = new List<UnitModel>();
+        foreach (var model in models)
+        {
+            if (byName.ContainsKey(model.Name))
+            {
+                diagnostics.Add(DiagnosticInfo.Create(Descriptors.DuplicateUnit, model.Location, model.Name));
+                continue;
+            }
+
+            byName.Add(model.Name, model);
+            ordered.Add(model);
+        }
+
+        var resolved = new Dictionary<string, ResolvedUnit?>(StringComparer.Ordinal);
+        var visiting = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<ResolvedUnit>();
+        foreach (var model in ordered)
+        {
+            var unit = Resolve(model.Name, byName, resolved, visiting, diagnostics);
+            if (unit is not null)
+            {
+                result.Add(unit);
+            }
+        }
+
+        return new UnitGraph(result, diagnostics);
+    }
+
+    private static ResolvedUnit? Resolve(
+        string name,
+        Dictionary<string, UnitModel> byName,
+        Dictionary<string, ResolvedUnit?> resolved,
+        HashSet<string> visiting,
+        List<DiagnosticInfo> diagnostics)
+    {
+        if (resolved.TryGetValue(name, out var done))
+        {
+            return done;
+        }
+
+        var model = byName[name];
+        if (!visiting.Add(name))
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.CircularUnit, model.Location, name));
+            resolved[name] = null;
+            return null;
+        }
+
+        ResolvedUnit? unit = model.Kind switch
+        {
+            UnitKind.Base => new ResolvedUnit(model, DimensionVector.Base(model.Name), 1d),
+            UnitKind.Scaled => ResolveScaled(model, byName, resolved, visiting, diagnostics),
+            _ => ResolveDerived(model, byName, resolved, visiting, diagnostics),
+        };
+
+        visiting.Remove(name);
+        if (resolved.TryGetValue(name, out var existing))
+        {
+            return existing;
+        }
+
+        resolved[name] = unit;
+        return unit;
+    }
+
+    private static ResolvedUnit? ResolveScaled(
+        UnitModel model,
+        Dictionary<string, UnitModel> byName,
+        Dictionary<string, ResolvedUnit?> resolved,
+        HashSet<string> visiting,
+        List<DiagnosticInfo> diagnostics)
+    {
+        if (model.IsLogarithmic)
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidDeclaration, model.Location, model.Name, "a logarithmic unit cannot be a scaled form of another unit"));
+            return null;
+        }
+
+        var target = Reference(model, model.Of!, byName, resolved, visiting, diagnostics);
+        if (target is null)
+        {
+            return null;
+        }
+
+        return new ResolvedUnit(model, target.Dimension, model.Scale * target.Scale);
+    }
+
+    private static ResolvedUnit? ResolveDerived(
+        UnitModel model,
+        Dictionary<string, UnitModel> byName,
+        Dictionary<string, ResolvedUnit?> resolved,
+        HashSet<string> visiting,
+        List<DiagnosticInfo> diagnostics)
+    {
+        var left = Reference(model, model.Left!, byName, resolved, visiting, diagnostics);
+        var right = Reference(model, model.Right!, byName, resolved, visiting, diagnostics);
+        if (left is null || right is null)
+        {
+            return null;
+        }
+
+        var dimension = model.Operator == "*" ? left.Dimension.Multiply(right.Dimension) : left.Dimension.Divide(right.Dimension);
+        if (dimension.IsDimensionless)
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidDeclaration, model.Location, model.Name, "the derived dimension is dimensionless; use a plain double"));
+            return null;
+        }
+
+        var scale = model.Operator == "*" ? left.Scale * right.Scale : left.Scale / right.Scale;
+        return new ResolvedUnit(model, dimension, scale);
+    }
+
+    private static ResolvedUnit? Reference(
+        UnitModel owner,
+        string name,
+        Dictionary<string, UnitModel> byName,
+        Dictionary<string, ResolvedUnit?> resolved,
+        HashSet<string> visiting,
+        List<DiagnosticInfo> diagnostics)
+    {
+        if (!byName.ContainsKey(name))
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.UnknownUnit, owner.Location, owner.Name, name));
+            return null;
+        }
+
+        var target = Resolve(name, byName, resolved, visiting, diagnostics);
+        if (target is not null && target.Model.IsLogarithmic)
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidDeclaration, owner.Location, owner.Name, $"logarithmic unit '{name}' cannot be combined with other units"));
+            return null;
+        }
+
+        return target;
+    }
+}
