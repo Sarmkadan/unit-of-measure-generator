@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>UnitOfMeasureGenerator.Packs</RootNamespace>
+    <AssemblyName>UnitOfMeasureGenerator.Packs</AssemblyName>
+    <IsPackable>true</IsPackable>
+
+    <PackageId>UnitOfMeasureGenerator.Packs</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Vladyslav Zaiets</Authors>
+    <Description>Ready-made audio (Hz, dBFS, samples, frames) and storage (bytes, KiB, MiB) unit packs built with UnitOfMeasureGenerator.</Description>
+    <PackageTags>units;audio;storage;quantities</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\UnitOfMeasureGenerator\UnitOfMeasureGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>
