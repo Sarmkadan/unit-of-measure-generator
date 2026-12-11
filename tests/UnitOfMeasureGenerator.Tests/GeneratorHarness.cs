@@ -28,11 +28,25 @@ internal static class GeneratorHarness
         CreateCompilation("Generated" + Guid.NewGuid().ToString("N"), files);
 
     public static CSharpCompilation CreateCompilation(string assemblyName, (string Path, string Source)[] files, params MetadataReference[] extraReferences) =>
+        CreateCompilation(assemblyName, files, null, extraReferences);
+
+    /// <summary>
+    /// Like <see cref="CreateCompilation(string, (string Path, string Source)[], MetadataReference[])"/>, but keeps only the
+    /// shared <c>System*</c> references whose file name passes <paramref name="referenceFilter"/> (null keeps all).
+    /// </summary>
+    public static CSharpCompilation CreateCompilation(string assemblyName, (string Path, string Source)[] files, Func<string, bool>? referenceFilter, params MetadataReference[] extraReferences) =>
         CSharpCompilation.Create(
             assemblyName,
             files.Select(f => CSharpSyntaxTree.ParseText(f.Source, ParseOptions, path: f.Path)),
-            References.Value.AddRange(extraReferences),
+            SelectReferences(referenceFilter).AddRange(extraReferences),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+
+    private static ImmutableArray<MetadataReference> SelectReferences(Func<string, bool>? referenceFilter) =>
+        referenceFilter is null
+            ? References.Value
+            : References.Value
+                .Where(r => r is PortableExecutableReference pe && pe.FilePath is { } file && referenceFilter(Path.GetFileName(file)))
+                .ToImmutableArray();
 
     public static GeneratorDriver CreateDriver() =>
         CSharpGeneratorDriver.Create(
@@ -45,6 +59,13 @@ internal static class GeneratorHarness
         MetadataReference.CreateFromFile(typeof(UnitOfMeasureGenerator.Packs.Audio.AudioUnits).Assembly.Location);
 
     public static GeneratorResult Run(params string[] sources) => RunFiles(sources.Select(s => (Path: "Input.cs", Source: s)).ToArray());
+
+    /// <summary>Like <see cref="Run(string[])"/>, but only shared <c>System*</c> references whose file name passes <paramref name="referenceFilter"/> are added.</summary>
+    public static GeneratorResult Run(Func<string, bool> referenceFilter, params string[] sources) =>
+        RunCompilation(CreateCompilation(
+            "Generated" + Guid.NewGuid().ToString("N"),
+            sources.Select(s => (Path: "Input.cs", Source: s)).ToArray(),
+            referenceFilter));
 
     /// <summary>Like <see cref="Run(string[])"/>, but each source gets its own file path.</summary>
     public static GeneratorResult RunFiles(params (string Path, string Source)[] files) => RunCompilation(CreateCompilation(files));
