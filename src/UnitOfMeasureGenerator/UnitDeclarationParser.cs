@@ -71,6 +71,8 @@ internal static class UnitDeclarationParser
         var isLog = false;
         var logFactor = 20d;
         var isAlias = false;
+        var scaleSupplied = false;
+        var logFactorSupplied = false;
         foreach (var (key, expression) in Named(attribute))
         {
             switch (key)
@@ -86,6 +88,7 @@ internal static class UnitDeclarationParser
                     break;
                 case "Scale":
                     scale = ToDouble(Constant(expression, model, ct)) ?? double.NaN;
+                    scaleSupplied = true;
                     break;
                 case "Integer":
                     isInteger = Constant(expression, model, ct) is true;
@@ -95,6 +98,7 @@ internal static class UnitDeclarationParser
                     break;
                 case "LogFactor":
                     logFactor = ToDouble(Constant(expression, model, ct)) ?? double.NaN;
+                    logFactorSupplied = true;
                     break;
             }
         }
@@ -105,9 +109,27 @@ internal static class UnitDeclarationParser
             return null;
         }
 
-        if (isLog && (double.IsNaN(logFactor) || logFactor <= 0))
+        if (isLog && (double.IsNaN(logFactor) || double.IsInfinity(logFactor) || logFactor <= 0))
         {
-            diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidDeclaration, location, name, "LogFactor must be a positive constant"));
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidDeclaration, location, name, "LogFactor must be a positive finite constant"));
+            return null;
+        }
+
+        if (isLog && isInteger)
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidDeclaration, location, name, "a logarithmic unit cannot use integer storage"));
+            return null;
+        }
+
+        if (scaleSupplied && scale != 1 && of is null)
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidDeclaration, location, name, "Scale requires Of = typeof(...)"));
+            return null;
+        }
+
+        if (logFactorSupplied && !isLog)
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidDeclaration, location, name, "LogFactor requires Logarithmic = true"));
             return null;
         }
 
@@ -269,6 +291,13 @@ internal static class UnitDeclarationParser
         float f => f,
         int i => i,
         long l => l,
+        uint u => u,
+        ulong ul => ul,
+        short s => s,
+        ushort us => us,
+        byte b => b,
+        sbyte sb => sb,
+        char c => c,
         decimal m => (double)m,
         _ => null,
     };
