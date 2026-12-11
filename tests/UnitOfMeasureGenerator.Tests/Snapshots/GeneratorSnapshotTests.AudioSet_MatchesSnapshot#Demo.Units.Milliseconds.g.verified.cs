@@ -44,7 +44,7 @@ public readonly partial record struct Milliseconds(double Value)
     public static double operator /(Milliseconds left, Milliseconds right) => (double)left.Value / right.Value;
 
     /// <summary>Converts to Seconds (s).</summary>
-    public Seconds ToSeconds() => new(Value * 0.001d);
+    public Seconds ToSeconds() => new(Value / 1000d);
     public static explicit operator Seconds(Milliseconds value) => value.ToSeconds();
 
     public int CompareTo(Milliseconds other) => Value.CompareTo(other.Value);

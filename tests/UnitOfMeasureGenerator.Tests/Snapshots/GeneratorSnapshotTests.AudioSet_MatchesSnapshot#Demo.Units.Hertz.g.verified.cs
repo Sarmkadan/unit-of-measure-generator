@@ -46,7 +46,7 @@ public readonly partial record struct Hertz(double Value)
     public static Samples operator *(Hertz left, Seconds right) => new((double)left.Value * right.Value);
 
     /// <summary>Converts to Kilohertz (kHz).</summary>
-    public Kilohertz ToKilohertz() => new(Value * 0.001d);
+    public Kilohertz ToKilohertz() => new(Value / 1000d);
     public static explicit operator Kilohertz(Hertz value) => value.ToKilohertz();
 
     public int CompareTo(Hertz other) => Value.CompareTo(other.Value);

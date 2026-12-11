@@ -95,6 +95,33 @@ public class GeneratorCompileTests
     }
 
     [Fact]
+    public void DecimalScales_ConvertExactly()
+    {
+        const string source = """
+            using UnitOfMeasure;
+
+            namespace Demo;
+
+            [Unit("Seconds", Symbol = "s")]
+            [Unit("Milliseconds", Symbol = "ms", Of = typeof(Seconds), Scale = 0.001)]
+            [Unit("Microseconds", Symbol = "us", Of = typeof(Seconds), Scale = 1e-6)]
+            [Unit("Nanoseconds", Symbol = "ns", Of = typeof(Seconds), Scale = 1e-9)]
+            public static partial class Time
+            {
+            }
+            """;
+
+        var value = Run("""
+            return new Seconds(1).ToNanoseconds().Value == 1000000000d
+                && new Milliseconds(1).ToMicroseconds().Value == 1000d
+                && new Microseconds(1500).ToSeconds().Value == 0.0015
+                && new Nanoseconds(250).ToMicroseconds().Value == 0.25;
+            """, source);
+
+        Assert.Equal(true, value);
+    }
+
+    [Fact]
     public void AddingDifferentDimensions_DoesNotCompile()
     {
         var result = CompileWith("var x = new Seconds(1) + new Hertz(1);");

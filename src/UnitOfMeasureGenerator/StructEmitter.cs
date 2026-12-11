@@ -210,7 +210,10 @@ internal static class StructEmitter
             }
             else
             {
-                expression = Narrow($"Value * {CodeWriter.Literal(ratio)}", target);
+                var (factor, divide) = ScaleRatio.Snap(ratio);
+                expression = divide
+                    ? Narrow($"Value / {CodeWriter.Literal(factor)}", target)
+                    : Narrow($"Value * {CodeWriter.Literal(factor)}", target);
             }
 
             // Only alias -> canonical is implicit. Two-way implicit conversions would make mixed operators
