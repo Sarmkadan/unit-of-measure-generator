@@ -191,11 +191,65 @@ internal static class UnitDeclarationParser
             location);
     }
 
-    private static List<ExpressionSyntax> Positional(AttributeSyntax attribute) =>
-        attribute.ArgumentList?.Arguments
-            .Where(a => a.NameEquals is null && a.NameColon is null)
-            .Select(a => a.Expression)
-            .ToList() ?? new List<ExpressionSyntax>();
+    private static List<ExpressionSyntax> Positional(AttributeSyntax attribute)
+    {
+        if (attribute.ArgumentList is null)
+        {
+            return new List<ExpressionSyntax>();
+        }
+
+        // Constructor slots: both attributes take name at 0; DerivedUnit takes left, op and right at 1-3.
+        var slots = new List<ExpressionSyntax?>();
+        var next = 0;
+        foreach (var argument in attribute.ArgumentList.Arguments)
+        {
+            if (argument.NameEquals is not null)
+            {
+                continue;
+            }
+
+            int index;
+            if (argument.NameColon is { } nameColon)
+            {
+                index = nameColon.Name.Identifier.ValueText switch
+                {
+                    "name" => 0,
+                    "left" => 1,
+                    "op" => 2,
+                    "right" => 3,
+                    _ => -1,
+                };
+                if (index < 0)
+                {
+                    continue;
+                }
+            }
+            else
+            {
+                while (next < slots.Count && slots[next] is not null)
+                {
+                    next++;
+                }
+
+                index = next;
+            }
+
+            while (slots.Count <= index)
+            {
+                slots.Add(null);
+            }
+
+            slots[index] = argument.Expression;
+        }
+
+        // A hole below the last filled slot means a required argument is missing; an empty list makes the caller report UOMG004.
+        if (slots.Any(s => s is null))
+        {
+            return new List<ExpressionSyntax>();
+        }
+
+        return slots.Select(s => s!).ToList();
+    }
 
     private static IEnumerable<(string Key, ExpressionSyntax Expression)> Named(AttributeSyntax attribute) =>
         attribute.ArgumentList?.Arguments
