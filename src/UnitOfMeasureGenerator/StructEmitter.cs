@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 
 namespace UnitOfMeasureGenerator;
@@ -115,7 +116,7 @@ internal static class StructEmitter
     {
         var name = unit.Name;
         var factor = CodeWriter.Literal(unit.Model.LogFactor);
-        w.Line($"/// <summary>Converts the level into a linear ratio: 10^(Value / {unit.Model.LogFactor}).</summary>");
+        w.Line($"/// <summary>Converts the level into a linear ratio: 10^(Value / {unit.Model.LogFactor.ToString("R", CultureInfo.InvariantCulture)}).</summary>");
         w.Line($"public double ToLinear() => global::System.Math.Pow(10d, Value / {factor});");
         w.Line($"/// <summary>Creates a level from a positive linear ratio.</summary>");
         w.Line($"public static {name} FromLinear(double ratio) => ratio > 0d");
