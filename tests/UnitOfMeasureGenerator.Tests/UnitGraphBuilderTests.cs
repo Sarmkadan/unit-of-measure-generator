@@ -119,4 +119,41 @@ public class UnitGraphBuilderTests
 
         Assert.Equal("UOMG004", Assert.Single(graph.Diagnostics).Id);
     }
+
+    [Fact]
+    public void ScaleOverflow_ReportsUomg004AndDropsUnit()
+    {
+        // 1e200 alone is rejected by the 1e150 bound, so B is dropped and C, which depends on B, is dropped silently.
+        var graph = UnitGraphBuilder.Build(new[] { Base("A"), Scaled("B", "A", 1e200), Scaled("C", "B", 1e200) });
+
+        Assert.Equal("UOMG004", Assert.Single(graph.Diagnostics).Id);
+        Assert.Equal(new[] { "A" }, graph.Units.Select(u => u.Name).ToArray());
+    }
+
+    [Fact]
+    public void ScaleUnderflow_ReportsUomg004()
+    {
+        // 1e-200 alone is rejected by the 1e-150 bound, so B is dropped and C, which depends on B, is dropped silently.
+        var graph = UnitGraphBuilder.Build(new[] { Base("A"), Scaled("B", "A", 1e-200), Scaled("C", "B", 1e-200) });
+
+        Assert.Equal("UOMG004", Assert.Single(graph.Diagnostics).Id);
+        Assert.Equal(new[] { "A" }, graph.Units.Select(u => u.Name).ToArray());
+    }
+
+    [Fact]
+    public void DerivedScaleOverflow_ReportsUomg004()
+    {
+        // 1e140 / 1e-140 = 1e280 is finite, but exceeds the 1e150 bound that keeps pairwise ratios finite.
+        var graph = UnitGraphBuilder.Build(new[]
+        {
+            Base("S"), Base("M"),
+            Scaled("Big", "S", 1e140), Scaled("Small", "M", 1e-140),
+            Derived("Quotient", "Big", "/", "Small"),
+        });
+
+        Assert.Equal("UOMG004", Assert.Single(graph.Diagnostics).Id);
+        Assert.DoesNotContain(graph.Units, u => u.Name == "Quotient");
+        Assert.Contains(graph.Units, u => u.Name == "Big");
+        Assert.Contains(graph.Units, u => u.Name == "Small");
+    }
 }

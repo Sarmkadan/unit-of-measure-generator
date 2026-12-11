@@ -73,6 +73,10 @@ internal sealed class UnitGraph
 /// </summary>
 internal static class UnitGraphBuilder
 {
+    /// <summary>Bounds on accepted scales; any two accepted scales have a finite, non-zero ratio in double.</summary>
+    private const double MaxScale = 1e150;
+    private const double MinScale = 1e-150;
+
     public static UnitGraph Build(IEnumerable<UnitModel> models)
     {
         var diagnostics = new List<DiagnosticInfo>();
@@ -215,8 +219,19 @@ internal static class UnitGraphBuilder
             return null;
         }
 
-        return new ResolvedUnit(model, target.Dimension, model.Scale * target.Scale);
+        var scale = model.Scale * target.Scale;
+        if (!IsUsableScale(scale))
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidDeclaration, model.Location, model.Name, "the combined scale relative to the base unit is outside the representable range"));
+            return null;
+        }
+
+        return new ResolvedUnit(model, target.Dimension, scale);
     }
+
+    /// <summary>Checks that a scale is positive, finite and within the bounds that keep pairwise conversion ratios finite.</summary>
+    private static bool IsUsableScale(double scale) =>
+        scale > 0 && !double.IsInfinity(scale) && !double.IsNaN(scale) && scale >= MinScale && scale <= MaxScale;
 
     private static ResolvedUnit? ResolveDerived(
         UnitModel model,
@@ -240,6 +255,12 @@ internal static class UnitGraphBuilder
         }
 
         var scale = model.Operator == "*" ? left.Scale * right.Scale : left.Scale / right.Scale;
+        if (!IsUsableScale(scale))
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidDeclaration, model.Location, model.Name, "the combined scale relative to the base unit is outside the representable range"));
+            return null;
+        }
+
         return new ResolvedUnit(model, dimension, scale);
     }
 

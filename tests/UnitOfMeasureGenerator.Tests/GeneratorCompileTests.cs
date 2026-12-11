@@ -373,4 +373,25 @@ public class GeneratorCompileTests
             o.Reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged,
             $"Unexpected reason {o.Reason}"));
     }
+
+    [Fact]
+    public void HugeScaleChain_DoesNotCrashGenerator()
+    {
+        var result = GeneratorHarness.Run("""
+            using UnitOfMeasure;
+
+            namespace Demo;
+
+            [Unit("A")]
+            [Unit("B", Of = typeof(A), Scale = 1e200)]
+            [Unit("C", Of = typeof(B), Scale = 1e200)]
+            public static partial class Units
+            {
+            }
+            """);
+
+        Assert.Contains(result.GeneratorDiagnostics, d => d.Id == "UOMG004");
+        Assert.DoesNotContain(result.GeneratorDiagnostics, d => d.Id == "CS8785");
+        Assert.Contains(result.Driver.GetRunResult().Results.Single().GeneratedSources, s => s.HintName.EndsWith(".A.g.cs", StringComparison.Ordinal));
+    }
 }
