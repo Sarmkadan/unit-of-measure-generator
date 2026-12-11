@@ -53,7 +53,37 @@ internal sealed class CodeWriter
         return value.ToString("R", CultureInfo.InvariantCulture) + "d";
     }
 
-    /// <summary>Escapes a string as a C# regular string literal.</summary>
-    public static string Literal(string value) =>
-        "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    /// <summary>Escapes a string as a C# regular string literal. Control and line-separator characters become <c>\uXXXX</c>.</summary>
+    public static string Literal(string value)
+    {
+        var builder = new StringBuilder(value.Length + 2).Append('"');
+        foreach (var c in value)
+        {
+            switch (c)
+            {
+                case '\\':
+                    builder.Append("\\\\");
+                    break;
+                case '"':
+                    builder.Append("\\\"");
+                    break;
+                case < ' ' or '\u007F' or '\u0085' or '\u2028' or '\u2029':
+                    builder.Append("\\u").Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
+                    break;
+                default:
+                    builder.Append(c);
+                    break;
+            }
+        }
+
+        return builder.Append('"').ToString();
+    }
+
+    /// <summary>Escapes text for use inside an XML documentation comment; line breaks become spaces.</summary>
+    public static string XmlText(string value) =>
+        value.Replace("&", "&amp;")
+            .Replace("<", "&lt;")
+            .Replace(">", "&gt;")
+            .Replace('\r', ' ')
+            .Replace('\n', ' ');
 }

@@ -31,7 +31,7 @@ internal static class JsonConverterEmitter
         w.Line("return parsed;");
         w.Close();
         w.Line();
-        w.Line($"throw new global::System.Text.Json.JsonException(\"Expected a number or a '{unit.Model.Symbol}' string for {name}.\");");
+        w.Line($"throw new global::System.Text.Json.JsonException({CodeWriter.Literal("Expected a number or a '" + unit.Model.Symbol + "' string for " + name + ".")});");
         w.Close();
         w.Line();
         w.Line($"public override void Write(global::System.Text.Json.Utf8JsonWriter writer, {name} value, global::System.Text.Json.JsonSerializerOptions options) =>");

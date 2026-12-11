@@ -23,7 +23,7 @@ internal static class StructEmitter
             w.Line();
         }
 
-        w.Line($"/// <summary>A quantity measured in {name} ({model.Symbol}).</summary>");
+        w.Line($"/// <summary>A quantity measured in {name} ({CodeWriter.XmlText(model.Symbol)}).</summary>");
         w.Line("[global::System.CodeDom.Compiler.GeneratedCode(\"UnitOfMeasureGenerator\", \"0.1.0\")]");
         var logArg = model.IsLogarithmic ? ", Logarithmic = true" : string.Empty;
         w.Line($"[global::UnitOfMeasure.Quantity({CodeWriter.Literal(name)}, {CodeWriter.Literal(unit.Dimension.ToString())}{logArg})]");
