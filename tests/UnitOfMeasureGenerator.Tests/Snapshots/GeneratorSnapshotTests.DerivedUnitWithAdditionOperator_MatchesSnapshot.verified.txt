@@ -1,0 +1,17 @@
+﻿{
+  Diagnostics: [
+    {
+      Location: Input.cs: (5,1)-(5,58),
+      Message: Unit 'Sum' is invalid: expected (name, typeof(Left), "*" or "/", typeof(Right)),
+      Severity: Error,
+      Descriptor: {
+        Id: UOMG004,
+        Title: Invalid unit declaration,
+        MessageFormat: Unit '{0}' is invalid: {1},
+        Category: UnitOfMeasure.Generator,
+        DefaultSeverity: Error,
+        IsEnabledByDefault: true
+      }
+    }
+  ]
+}

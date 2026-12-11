@@ -1,0 +1,17 @@
+﻿{
+  Diagnostics: [
+    {
+      Location: Input.cs: (5,1)-(5,78),
+      Message: Unit 'Milliseconds' references unknown unit 'Microseconds',
+      Severity: Error,
+      Descriptor: {
+        Id: UOMG001,
+        Title: Unknown unit,
+        MessageFormat: Unit '{0}' references unknown unit '{1}',
+        Category: UnitOfMeasure.Generator,
+        DefaultSeverity: Error,
+        IsEnabledByDefault: true
+      }
+    }
+  ]
+}

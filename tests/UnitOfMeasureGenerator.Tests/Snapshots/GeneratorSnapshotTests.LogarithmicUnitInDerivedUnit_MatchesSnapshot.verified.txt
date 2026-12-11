@@ -1,0 +1,17 @@
+﻿{
+  Diagnostics: [
+    {
+      Location: Input.cs: (6,1)-(6,61),
+      Message: Unit 'Power' is invalid: logarithmic unit 'Decibels' cannot be combined with other units,
+      Severity: Error,
+      Descriptor: {
+        Id: UOMG004,
+        Title: Invalid unit declaration,
+        MessageFormat: Unit '{0}' is invalid: {1},
+        Category: UnitOfMeasure.Generator,
+        DefaultSeverity: Error,
+        IsEnabledByDefault: true
+      }
+    }
+  ]
+}

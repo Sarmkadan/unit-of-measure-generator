@@ -1,0 +1,17 @@
+﻿{
+  Diagnostics: [
+    {
+      Location: Input.cs: (5,1)-(5,32),
+      Message: Unit 'Seconds' is declared more than once,
+      Severity: Error,
+      Descriptor: {
+        Id: UOMG002,
+        Title: Duplicate unit,
+        MessageFormat: Unit '{0}' is declared more than once,
+        Category: UnitOfMeasure.Generator,
+        DefaultSeverity: Error,
+        IsEnabledByDefault: true
+      }
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+﻿{
+  Diagnostics: [
+    {
+      Location: Input.cs: (5,1)-(5,48),
+      Message: Unit 'Zero' is invalid: Scale must be a positive finite constant,
+      Severity: Error,
+      Descriptor: {
+        Id: UOMG004,
+        Title: Invalid unit declaration,
+        MessageFormat: Unit '{0}' is invalid: {1},
+        Category: UnitOfMeasure.Generator,
+        DefaultSeverity: Error,
+        IsEnabledByDefault: true
+      }
+    },
+    {
+      Location: Input.cs: (6,1)-(6,53),
+      Message: Unit 'Negative' is invalid: Scale must be a positive finite constant,
+      Severity: Error,
+      Descriptor: {
+        Id: UOMG004,
+        Title: Invalid unit declaration,
+        MessageFormat: Unit '{0}' is invalid: {1},
+        Category: UnitOfMeasure.Generator,
+        DefaultSeverity: Error,
+        IsEnabledByDefault: true
+      }
+    },
+    {
+      Location: Input.cs: (7,1)-(7,58),
+      Message: Unit 'NotANumber' is invalid: Scale must be a positive finite constant,
+      Severity: Error,
+      Descriptor: {
+        Id: UOMG004,
+        Title: Invalid unit declaration,
+        MessageFormat: Unit '{0}' is invalid: {1},
+        Category: UnitOfMeasure.Generator,
+        DefaultSeverity: Error,
+        IsEnabledByDefault: true
+      }
+    }
+  ]
+}

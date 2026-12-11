@@ -1,0 +1,17 @@
+﻿{
+  Diagnostics: [
+    {
+      Location: Input.cs: (5,20)-(5,25),
+      Message: Class 'Units' declares units and must be 'static partial',
+      Severity: Error,
+      Descriptor: {
+        Id: UOMG005,
+        Title: Unit set must be a partial static class,
+        MessageFormat: Class '{0}' declares units and must be 'static partial',
+        Category: UnitOfMeasure.Generator,
+        DefaultSeverity: Error,
+        IsEnabledByDefault: true
+      }
+    }
+  ]
+}
