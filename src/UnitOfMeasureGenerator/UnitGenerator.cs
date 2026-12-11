@@ -21,7 +21,7 @@ public sealed class UnitGenerator : IIncrementalGenerator
     {
         context.RegisterPostInitializationOutput(static ctx =>
         {
-            ctx.AddEmbeddedAttributeDefinition();
+            ctx.AddSource(AttributeSource.EmbeddedHintName, SourceText.From(AttributeSource.EmbeddedAttributeText, System.Text.Encoding.UTF8));
             ctx.AddSource(AttributeSource.HintName, SourceText.From(AttributeSource.Text, System.Text.Encoding.UTF8));
         });
 

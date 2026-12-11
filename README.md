@@ -43,7 +43,7 @@ Or, from source:
                   OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
 ```
 
-Requires .NET 7+ for generic math and span parsing in the generated code (the generator itself targets netstandard2.0).
+Requires .NET 7+ for generic math and span parsing in the generated code (the generator itself targets netstandard2.0). Requires a C# compiler of Roslyn 4.8 or newer (.NET 8 SDK / VS 17.8).
 
 ## Quick start
 
