@@ -48,11 +48,37 @@ internal static class GeneratorHarness
                 .Where(r => r is PortableExecutableReference pe && pe.FilePath is { } file && referenceFilter(Path.GetFileName(file)))
                 .ToImmutableArray();
 
-    public static GeneratorDriver CreateDriver() =>
+    /// <summary>Parse options of a consumer with <c>GenerateDocumentationFile</c> enabled: XML doc comments are diagnosed.</summary>
+    public static readonly CSharpParseOptions StrictParseOptions = new(LanguageVersion.Latest, documentationMode: DocumentationMode.Diagnose);
+
+    public static GeneratorDriver CreateDriver(CSharpParseOptions? parseOptions = null) =>
         CSharpGeneratorDriver.Create(
             new[] { new UnitGenerator().AsSourceGenerator() },
-            parseOptions: ParseOptions,
+            parseOptions: parseOptions ?? ParseOptions,
             driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
+
+    /// <summary>
+    /// Compilation configured like a strict consumer: XML doc diagnostics on, every warning promoted to an error,
+    /// and the given nullable context and overflow checking. Use <see cref="RunStrict"/> to run the generator over it.
+    /// </summary>
+    public static CSharpCompilation CreateStrictCompilation(NullableContextOptions nullable, bool checkOverflow, params string[] sources) =>
+        CSharpCompilation.Create(
+            "Strict" + Guid.NewGuid().ToString("N"),
+            sources.Select(s => CSharpSyntaxTree.ParseText(s, StrictParseOptions, path: "Input.cs")),
+            References.Value,
+            new CSharpCompilationOptions(
+                OutputKind.DynamicallyLinkedLibrary,
+                generalDiagnosticOption: ReportDiagnostic.Error,
+                nullableContextOptions: nullable,
+                checkOverflow: checkOverflow));
+
+    /// <summary>Strict-consumer compilation with nullable enabled and overflow checking off.</summary>
+    public static CSharpCompilation CreateStrictCompilation(params string[] sources) =>
+        CreateStrictCompilation(NullableContextOptions.Enable, checkOverflow: false, sources);
+
+    /// <summary>Runs the generator with strict parse options, so generated trees are parsed the way a strict consumer parses them.</summary>
+    public static GeneratorResult RunStrict(NullableContextOptions nullable, bool checkOverflow, params string[] sources) =>
+        RunCompilation(CreateStrictCompilation(nullable, checkOverflow, sources), StrictParseOptions);
 
     /// <summary>Quantities from the shipped UnitOfMeasureGenerator.Packs.Audio assembly (compiled output, not source).</summary>
     public static readonly MetadataReference PacksAudio =
@@ -70,9 +96,9 @@ internal static class GeneratorHarness
     /// <summary>Like <see cref="Run(string[])"/>, but each source gets its own file path.</summary>
     public static GeneratorResult RunFiles(params (string Path, string Source)[] files) => RunCompilation(CreateCompilation(files));
 
-    private static GeneratorResult RunCompilation(CSharpCompilation compilation)
+    private static GeneratorResult RunCompilation(CSharpCompilation compilation, CSharpParseOptions? parseOptions = null)
     {
-        var driver = CreateDriver().RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorDiagnostics);
+        var driver = CreateDriver(parseOptions).RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorDiagnostics);
         return new GeneratorResult(driver, (CSharpCompilation)output, generatorDiagnostics);
     }
 
