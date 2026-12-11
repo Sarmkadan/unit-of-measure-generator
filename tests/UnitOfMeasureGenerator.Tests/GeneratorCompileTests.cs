@@ -57,6 +57,31 @@ public class GeneratorCompileTests
     }
 
     [Fact]
+    public void AliasDeclaredFirst_ProductStillReturnsDerivedUnit()
+    {
+        const string source = """
+            using UnitOfMeasure;
+
+            namespace Demo;
+
+            [Unit("Seconds", Symbol = "s")]
+            [Unit("Hertz", Symbol = "Hz")]
+            [Unit("Frames", Symbol = "frames", Of = typeof(Samples), Integer = true, Alias = true)]
+            [DerivedUnit("Samples", typeof(Hertz), "*", typeof(Seconds), Symbol = "smp")]
+            public static partial class Audio
+            {
+            }
+            """;
+
+        var value = Run("""
+            var x = new Hertz(3) * new Seconds(0.5);
+            return x.GetType().Name + "|" + x.Value.ToString(CultureInfo.InvariantCulture);
+            """, source);
+
+        Assert.Equal("Samples|1.5", value);
+    }
+
+    [Fact]
     public void ScaleConversions_AreExactInBothDirections()
     {
         var value = Run("""

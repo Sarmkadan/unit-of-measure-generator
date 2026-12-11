@@ -39,20 +39,44 @@ internal sealed class UnitGraph
     {
         Units = units;
         Diagnostics = diagnostics;
-        _canonical = new Dictionary<DimensionVector, ResolvedUnit>();
-        foreach (var unit in units)
+        _canonical = SelectCanonical(units);
+        foreach (var unit in _canonical.Values)
         {
-            if (CanBeCanonical(unit) && !_canonical.ContainsKey(unit.Dimension))
-            {
-                unit.IsCanonical = true;
-                _canonical.Add(unit.Dimension, unit);
-            }
+            unit.IsCanonical = true;
         }
     }
 
     /// <summary>Gets a value indicating whether the unit may represent its dimension in arithmetic: linear, scale 1 and not an alias.</summary>
     public static bool CanBeCanonical(ResolvedUnit unit) =>
         !unit.Model.IsLogarithmic && !unit.Model.IsAlias && Math.Abs(unit.Scale - 1d) < 1e-12;
+
+    /// <summary>
+    /// Picks one canonical unit per dimension from <paramref name="units"/>, which must be in declaration order.
+    /// Base and derived units beat scaled ones, double storage beats integer storage, and the earliest declaration breaks ties,
+    /// so the result type of arithmetic does not depend on the order of attributes.
+    /// </summary>
+    public static Dictionary<DimensionVector, ResolvedUnit> SelectCanonical(IEnumerable<ResolvedUnit> units)
+    {
+        var best = new Dictionary<DimensionVector, ResolvedUnit>();
+        foreach (var unit in units)
+        {
+            if (!CanBeCanonical(unit))
+            {
+                continue;
+            }
+
+            if (!best.TryGetValue(unit.Dimension, out var current) || Rank(unit) < Rank(current))
+            {
+                best[unit.Dimension] = unit;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>Lower is preferred: non-scaled before scaled, then double before integer.</summary>
+    private static int Rank(ResolvedUnit unit) =>
+        (unit.Model.Kind == UnitKind.Scaled ? 2 : 0) + (unit.Model.IsInteger ? 1 : 0);
 
     public IReadOnlyList<ResolvedUnit> Units { get; }
 
@@ -131,18 +155,11 @@ internal static class UnitGraphBuilder
 
     /// <summary>
     /// Checks aliases against the canonical unit of their dimension, and reports every other scale-1 linear unit
-    /// that shares a dimension with an earlier canonical unit. The canonical unit is the first such unit in declaration order.
+    /// that shares a dimension with the canonical unit. The canonical unit is chosen by <see cref="UnitGraph.SelectCanonical"/>.
     /// </summary>
     private static void ValidateDimensions(List<ResolvedUnit> units, List<DiagnosticInfo> diagnostics)
     {
-        var canonical = new Dictionary<DimensionVector, ResolvedUnit>();
-        foreach (var unit in units.Where(UnitGraph.CanBeCanonical))
-        {
-            if (!canonical.ContainsKey(unit.Dimension))
-            {
-                canonical.Add(unit.Dimension, unit);
-            }
-        }
+        var canonical = UnitGraph.SelectCanonical(units);
 
         foreach (var unit in units.Where(u => u.Model.IsAlias))
         {

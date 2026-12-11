@@ -36,6 +36,36 @@ public class UnitGraphBuilderTests
     }
 
     [Fact]
+    public void Canonical_PrefersDerivedOverScaledAlias_RegardlessOfOrder()
+    {
+        var graph = UnitGraphBuilder.Build(new[] { Scaled("Frames", "Samples", 1), Base("Hertz"), Base("Seconds"), Derived("Samples", "Hertz", "*", "Seconds") });
+
+        Assert.True(graph.Units.Single(u => u.Name == "Samples").IsCanonical);
+        Assert.False(graph.Units.Single(u => u.Name == "Frames").IsCanonical);
+    }
+
+    [Fact]
+    public void Canonical_PrefersDerivedOverScaledAlias_WhenAliasIsDeclaredLast()
+    {
+        var graph = UnitGraphBuilder.Build(new[] { Base("Hertz"), Base("Seconds"), Derived("Samples", "Hertz", "*", "Seconds"), Scaled("Frames", "Samples", 1) });
+
+        Assert.True(graph.Units.Single(u => u.Name == "Samples").IsCanonical);
+        Assert.False(graph.Units.Single(u => u.Name == "Frames").IsCanonical);
+    }
+
+    [Fact]
+    public void Canonical_PrefersDoubleOverIntegerAlias()
+    {
+        // Both are scale-1 derived units of Hertz*Seconds; a base unit would win on kind, so none is declared.
+        var integerUnit = new UnitModel("Frames", "frames", UnitKind.Derived, null, 1, true, false, 20, "Hertz", "*", "Seconds", null);
+        var doubleUnit = new UnitModel("Samples", "smp", UnitKind.Derived, null, 1, false, false, 20, "Hertz", "*", "Seconds", null);
+        var graph = UnitGraphBuilder.Build(new[] { Base("Hertz"), Base("Seconds"), integerUnit, doubleUnit });
+
+        Assert.True(graph.Units.Single(u => u.Name == "Samples").IsCanonical);
+        Assert.False(graph.Units.Single(u => u.Name == "Frames").IsCanonical);
+    }
+
+    [Fact]
     public void Derived_FromScaledUnits_IsNotCanonical()
     {
         var graph = UnitGraphBuilder.Build(new[] { Base("S"), Scaled("Ms", "S", 0.001), Base("B"), Derived("BPerMs", "B", "/", "Ms") });
