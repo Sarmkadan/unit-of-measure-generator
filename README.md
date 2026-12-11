@@ -23,6 +23,9 @@ at runtime with boxing, dictionaries or reflection. This generator does it at co
 - `ISpanFormattable` and `ISpanParsable` (`"44.1 kHz"`, `"512 B"`), invariant culture by default
 - A `System.Text.Json` converter per unit (writes numbers, reads numbers or `"440 Hz"` strings)
 - Analyzer rules UOM001-UOM004 for raw-value misuse
+- Feature switches, set in the project file (`false` turns a feature off; any other value or omitting it keeps auto-detection):
+  - `UnitOfMeasureGenerateJson`: emit the `System.Text.Json` converters. Auto-detected from a referenced `System.Text.Json`.
+  - `UnitOfMeasureGenerateGenericMath`: implement the `System.Numerics` generic math interfaces. Auto-detected from a referenced `System.Numerics` and a C# 11+ language version; the generated code needs C# 11.
 - Ready-made audio and storage packs
 
 ## Install

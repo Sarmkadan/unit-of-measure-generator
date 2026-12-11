@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 
 namespace UnitOfMeasureGenerator;
@@ -28,12 +30,37 @@ public sealed class UnitGenerator : IIncrementalGenerator
             static (node, _) => node is ClassDeclarationSyntax,
             static (ctx, ct) => UnitDeclarationParser.Parse(ctx, ct));
 
-        var options = context.CompilationProvider.Select(static (compilation, _) => new EmitOptions(
-            compilation.GetTypeByMetadataName("System.Text.Json.Serialization.JsonConverter`1") is not null,
-            compilation.GetTypeByMetadataName("System.Numerics.IAdditionOperators`3") is not null));
+        var options = context.CompilationProvider
+            .Combine(context.ParseOptionsProvider)
+            .Combine(context.AnalyzerConfigOptionsProvider)
+            .Select(static (pair, _) => CreateEmitOptions(pair.Left.Left, pair.Left.Right, pair.Right.GlobalOptions));
 
         context.RegisterSourceOutput(sets.Combine(options), static (spc, pair) => Emit(spc, pair.Left, pair.Right));
     }
+
+    /// <summary>
+    /// Auto-detects features from the compilation and its language version. The <c>UnitOfMeasureGenerateJson</c> and
+    /// <c>UnitOfMeasureGenerateGenericMath</c> build properties set to <c>false</c> switch the matching feature off.
+    /// </summary>
+    private static EmitOptions CreateEmitOptions(Compilation compilation, ParseOptions parseOptions, AnalyzerConfigOptions globalOptions)
+    {
+        var languageVersion = parseOptions is CSharpParseOptions csharp
+            ? csharp.LanguageVersion.MapSpecifiedToEffectiveVersion()
+            : LanguageVersion.Default;
+
+        // Static abstract members in System.Numerics interfaces, and the generated code, need C# 11.
+        var systemTextJson = compilation.GetTypeByMetadataName("System.Text.Json.Serialization.JsonConverter`1") is not null
+            && !IsDisabled(globalOptions, "UnitOfMeasureGenerateJson");
+        var genericMath = compilation.GetTypeByMetadataName("System.Numerics.IAdditionOperators`3") is not null
+            && languageVersion >= LanguageVersion.CSharp11
+            && !IsDisabled(globalOptions, "UnitOfMeasureGenerateGenericMath");
+
+        return new EmitOptions(systemTextJson, genericMath);
+    }
+
+    private static bool IsDisabled(AnalyzerConfigOptions globalOptions, string buildProperty) =>
+        globalOptions.TryGetValue("build_property." + buildProperty, out var value)
+        && string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
 
     private static void Emit(SourceProductionContext context, UnitSetModel set, EmitOptions options)
     {

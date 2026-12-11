@@ -1,0 +1,8 @@
+<Project>
+
+  <ItemGroup>
+    <CompilerVisibleProperty Include="UnitOfMeasureGenerateJson" />
+    <CompilerVisibleProperty Include="UnitOfMeasureGenerateGenericMath" />
+  </ItemGroup>
+
+</Project>
