@@ -38,6 +38,7 @@ internal sealed record UnitModel(
 internal sealed record UnitSetModel(
     string? Namespace,
     string ClassName,
+    bool IsPublic,
     EquatableArray<UnitModel> Units,
     EquatableArray<DiagnosticInfo> Diagnostics);
 

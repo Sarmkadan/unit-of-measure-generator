@@ -29,13 +29,14 @@ internal static class UnitDeclarationParser
         var targetSyntax = (ClassDeclarationSyntax)context.TargetNode;
         var symbol = (INamedTypeSymbol)context.TargetSymbol;
         var ns = symbol.ContainingNamespace.IsGlobalNamespace ? null : symbol.ContainingNamespace.ToDisplayString();
+        var isPublic = symbol.DeclaredAccessibility == Accessibility.Public;
 
         // Units may be split across partial declarations; the first declaration with a unit owns the whole set.
         var parts = CollectParts(context, symbol, cancellationToken);
         var primary = parts.FirstOrDefault(p => p.Attributes.Any(a => a.Kind == AttributeKind.Unit));
         if (primary is null || primary.Syntax != targetSyntax)
         {
-            return new UnitSetModel(ns, symbol.Name, new List<UnitModel>().ToEquatableArray(), new List<DiagnosticInfo>().ToEquatableArray());
+            return new UnitSetModel(ns, symbol.Name, isPublic, new List<UnitModel>().ToEquatableArray(), new List<DiagnosticInfo>().ToEquatableArray());
         }
 
         var diagnostics = new List<DiagnosticInfo>();
@@ -72,7 +73,7 @@ internal static class UnitDeclarationParser
             }
         }
 
-        return new UnitSetModel(ns, symbol.Name, units.ToEquatableArray(), diagnostics.ToEquatableArray());
+        return new UnitSetModel(ns, symbol.Name, isPublic, units.ToEquatableArray(), diagnostics.ToEquatableArray());
     }
 
     /// <summary>

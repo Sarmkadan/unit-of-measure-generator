@@ -1,4 +1,7 @@
 using System.Globalization;
+using System.Reflection;
+using System.Runtime.Loader;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 
 namespace UnitOfMeasureGenerator.Tests;
@@ -465,5 +468,76 @@ public class GeneratorCompileTests
         var diagnostic = Assert.Single(result.GeneratorDiagnostics);
         Assert.Equal("UOMG004", diagnostic.Id);
         Assert.Empty(result.CompileErrors);
+    }
+
+    [Fact]
+    public void InternalSet_EmitsInternalStructsAndCompiles()
+    {
+        var result = GeneratorHarness.Run("""
+            using UnitOfMeasure;
+
+            namespace Demo;
+
+            [Unit("Seconds", Symbol = "s")]
+            [Unit("Milliseconds", Symbol = "ms", Of = typeof(Seconds), Scale = 0.001)]
+            [Unit("Hertz", Symbol = "Hz")]
+            [DerivedUnit("Samples", typeof(Hertz), "*", typeof(Seconds))]
+            internal static partial class Units
+            {
+            }
+
+            public class Holder
+            {
+                internal Seconds S;
+            }
+            """);
+
+        result.AssertNoCompileErrors();
+        Assert.Empty(result.GeneratorDiagnostics);
+        using var loaded = LoadOutput(result);
+        Assert.False(loaded.Assembly.GetType("Demo.Seconds", throwOnError: true)!.IsPublic);
+        Assert.False(loaded.Assembly.GetType("Demo.SecondsJsonConverter", throwOnError: true)!.IsPublic);
+    }
+
+    [Fact]
+    public void PublicSet_EmitsPublicStructs()
+    {
+        var result = GeneratorHarness.Run(TestSources.Audio);
+
+        result.AssertNoCompileErrors();
+        using var loaded = LoadOutput(result);
+        Assert.True(loaded.Assembly.GetType("Demo.Seconds", throwOnError: true)!.IsPublic);
+        Assert.True(loaded.Assembly.GetType("Demo.SecondsJsonConverter", throwOnError: true)!.IsPublic);
+    }
+
+    [Fact]
+    public void GeneratedCodeAttribute_VersionMatchesAssembly()
+    {
+        var result = GeneratorHarness.Run(TestSources.Audio);
+        var version = typeof(UnitGenerator).Assembly.GetName().Version!;
+        var expected = $"{version.Major}.{version.Minor}.{version.Build}";
+
+        foreach (var hint in new[] { "Demo.Units.Seconds.g.cs", "Demo.Units.SecondsJsonConverter.g.cs" })
+        {
+            var match = Regex.Match(result.GeneratedSource(hint), @"GeneratedCode\(""UnitOfMeasureGenerator"", ""([^""]+)""\)");
+            Assert.True(match.Success, hint);
+            Assert.Equal(expected, match.Groups[1].Value);
+        }
+    }
+
+    /// <summary>Loads the compiled output in a collectible context so the test can inspect the emitted types.</summary>
+    private static LoadedOutput LoadOutput(GeneratorResult result)
+    {
+        var stream = new MemoryStream();
+        var emit = result.Output.Emit(stream);
+        Assert.True(emit.Success, string.Join(Environment.NewLine, emit.Diagnostics));
+        stream.Position = 0;
+        var context = new AssemblyLoadContext("uom-test-load", isCollectible: true);
+        return new LoadedOutput(context, context.LoadFromStream(stream));
+    }
+
+    private sealed record LoadedOutput(AssemblyLoadContext Context, Assembly Assembly) : IDisposable
+    {
+        public void Dispose() => Context.Unload();
     }
 }
