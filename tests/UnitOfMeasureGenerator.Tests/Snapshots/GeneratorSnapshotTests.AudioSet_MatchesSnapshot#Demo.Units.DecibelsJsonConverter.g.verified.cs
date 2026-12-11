@@ -11,17 +11,50 @@ public sealed class DecibelsJsonConverter : global::System.Text.Json.Serializati
     {
         if (reader.TokenType == global::System.Text.Json.JsonTokenType.Number)
         {
-            return new(reader.GetDouble());
+            if (reader.TryGetDouble(out var number))
+            {
+                return new(number);
+            }
+
+            throw RejectNumber(ref reader, "is out of range for Decibels.");
         }
 
-        if (reader.TokenType == global::System.Text.Json.JsonTokenType.String && Decibels.TryParse(reader.GetString(), global::System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+        if (reader.TokenType == global::System.Text.Json.JsonTokenType.String)
         {
-            return parsed;
+            var text = reader.GetString();
+            if ((options.NumberHandling & global::System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals) != 0 && text is "NaN" or "Infinity" or "-Infinity")
+            {
+                return new(text switch { "NaN" => double.NaN, "Infinity" => double.PositiveInfinity, _ => double.NegativeInfinity });
+            }
+
+            if (Decibels.TryParse(text, global::System.Globalization.CultureInfo.InvariantCulture, out var parsed) && double.IsFinite(parsed.Value))
+            {
+                return parsed;
+            }
         }
 
         throw new global::System.Text.Json.JsonException("Expected a number or a 'dB' string for Decibels.");
     }
 
-    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, Decibels value, global::System.Text.Json.JsonSerializerOptions options) =>
-        writer.WriteNumberValue(value.Value);
+    private static global::System.Text.Json.JsonException RejectNumber(ref global::System.Text.Json.Utf8JsonReader reader, string reason)
+    {
+        var text = reader.HasValueSequence ? "(number split across buffers)" : global::System.Text.Encoding.UTF8.GetString(reader.ValueSpan);
+        return new global::System.Text.Json.JsonException("'" + (text.Length > 64 ? text.Substring(0, 64) + "..." : text) + "' " + reason);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, Decibels value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (double.IsFinite(value.Value))
+        {
+            writer.WriteNumberValue(value.Value);
+        }
+        else if ((options.NumberHandling & global::System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals) != 0)
+        {
+            writer.WriteStringValue(double.IsNaN(value.Value) ? "NaN" : value.Value > 0 ? "Infinity" : "-Infinity");
+        }
+        else
+        {
+            throw new global::System.Text.Json.JsonException("Decibels is NaN or infinite and cannot be written as a JSON number; set JsonNumberHandling.AllowNamedFloatingPointLiterals to write it as a string.");
+        }
+    }
 }

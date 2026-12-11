@@ -11,7 +11,12 @@ public sealed class KibibytesJsonConverter : global::System.Text.Json.Serializat
     {
         if (reader.TokenType == global::System.Text.Json.JsonTokenType.Number)
         {
-            return new(reader.GetInt64());
+            if (reader.TryGetInt64(out var whole))
+            {
+                return new(whole);
+            }
+
+            throw RejectNumber(ref reader, "is not a whole number of Kibibytes.");
         }
 
         if (reader.TokenType == global::System.Text.Json.JsonTokenType.String && Kibibytes.TryParse(reader.GetString(), global::System.Globalization.CultureInfo.InvariantCulture, out var parsed))
@@ -20,6 +25,12 @@ public sealed class KibibytesJsonConverter : global::System.Text.Json.Serializat
         }
 
         throw new global::System.Text.Json.JsonException("Expected a number or a 'KiB' string for Kibibytes.");
+    }
+
+    private static global::System.Text.Json.JsonException RejectNumber(ref global::System.Text.Json.Utf8JsonReader reader, string reason)
+    {
+        var text = reader.HasValueSequence ? "(number split across buffers)" : global::System.Text.Encoding.UTF8.GetString(reader.ValueSpan);
+        return new global::System.Text.Json.JsonException("'" + (text.Length > 64 ? text.Substring(0, 64) + "..." : text) + "' " + reason);
     }
 
     public override void Write(global::System.Text.Json.Utf8JsonWriter writer, Kibibytes value, global::System.Text.Json.JsonSerializerOptions options) =>
