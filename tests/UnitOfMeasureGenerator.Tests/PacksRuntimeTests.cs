@@ -47,6 +47,33 @@ public class PacksRuntimeTests
     }
 
     [Fact]
+    public void Parse_RejectsMalformedDigitGrouping()
+    {
+        Assert.False(Kilohertz.TryParse("44,1 kHz", null, out _));
+        Assert.False(Seconds.TryParse("1,5 s", CultureInfo.InvariantCulture, out _));
+        Assert.Equal(44100d, Hertz.Parse("44,100 Hz", CultureInfo.InvariantCulture).Value);
+        Assert.Equal(1234.5, Hertz.Parse("1,234.5 Hz", CultureInfo.InvariantCulture).Value);
+        Assert.Equal(1024L, Bytes.Parse("1,024 B", CultureInfo.InvariantCulture).Value);
+        Assert.False(Bytes.TryParse("1,02 B", null, out _));
+        Assert.Equal(1.5, Seconds.Parse("1,5 s", CultureInfo.GetCultureInfo("de-DE")).Value);
+        Assert.Equal(1234.5, Seconds.Parse("1.234,5 s", CultureInfo.GetCultureInfo("de-DE")).Value);
+    }
+
+    [Fact]
+    public void Json_RejectsDecimalCommaString()
+    {
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Hertz>("\"0,5 Hz\""));
+    }
+
+    [Fact]
+    public void Parse_ErrorMessage_IsBounded()
+    {
+        var exception = Assert.Throws<FormatException>(() => Seconds.Parse(new string('x', 100000), CultureInfo.InvariantCulture));
+
+        Assert.True(exception.Message.Length < 200);
+    }
+
+    [Fact]
     public void Storage_BinaryMultiplesAreExact()
     {
         var mib = new Mebibytes(5);

@@ -77,7 +77,7 @@ public readonly partial record struct Seconds(double Value)
     public static Seconds Parse(string s, global::System.IFormatProvider? provider = null) => Parse(global::System.MemoryExtensions.AsSpan(s ?? throw new global::System.ArgumentNullException(nameof(s))), provider);
 
     public static Seconds Parse(global::System.ReadOnlySpan<char> s, global::System.IFormatProvider? provider = null) =>
-        TryParse(s, provider, out var result) ? result : throw new global::System.FormatException("'" + s.ToString() + "' is not a valid Seconds quantity.");
+        TryParse(s, provider, out var result) ? result : throw new global::System.FormatException("'" + (s.Length > 64 ? s.Slice(0, 64).ToString() + "..." : s.ToString()) + "' is not a valid Seconds quantity.");
 
     public static bool TryParse([global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, global::System.IFormatProvider? provider, [global::System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out Seconds result)
     {
@@ -100,7 +100,7 @@ public readonly partial record struct Seconds(double Value)
             number = global::System.MemoryExtensions.TrimEnd(s.Slice(0, s.Length - Symbol.Length));
         }
 
-        if (number.Length > 0 && double.TryParse(number, global::System.Globalization.NumberStyles.Float | global::System.Globalization.NumberStyles.AllowThousands, culture, out var value))
+        if (number.Length > 0 && HasValidGrouping(number, culture) && double.TryParse(number, global::System.Globalization.NumberStyles.Float | global::System.Globalization.NumberStyles.AllowThousands, culture, out var value))
         {
             result = new(value);
             return true;
@@ -108,5 +108,30 @@ public readonly partial record struct Seconds(double Value)
 
         result = default;
         return false;
+    }
+
+    private static bool HasValidGrouping(global::System.ReadOnlySpan<char> number, global::System.IFormatProvider culture)
+    {
+        var nfi = global::System.Globalization.NumberFormatInfo.GetInstance(culture);
+        var sep = nfi.NumberGroupSeparator;
+        var size = nfi.NumberGroupSizes.Length > 0 ? nfi.NumberGroupSizes[0] : 0;
+        if (sep.Length == 0 || size == 0)
+        {
+            return true;
+        }
+
+        var last = global::System.MemoryExtensions.LastIndexOf(number, global::System.MemoryExtensions.AsSpan(sep));
+        if (last < 0)
+        {
+            return true;
+        }
+
+        var digits = 0;
+        for (var i = last + sep.Length; i < number.Length && number[i] >= '0' && number[i] <= '9'; i++)
+        {
+            digits++;
+        }
+
+        return digits == size;
     }
 }

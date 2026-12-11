@@ -272,7 +272,7 @@ internal static class StructEmitter
         w.Line($"public static {name} Parse(string s, global::System.IFormatProvider? provider = null) => Parse(global::System.MemoryExtensions.AsSpan(s ?? throw new global::System.ArgumentNullException(nameof(s))), provider);");
         w.Line();
         w.Line($"public static {name} Parse(global::System.ReadOnlySpan<char> s, global::System.IFormatProvider? provider = null) =>");
-        w.Line($"    TryParse(s, provider, out var result) ? result : throw new global::System.FormatException(\"'\" + s.ToString() + \"' is not a valid {name} quantity.\");");
+        w.Line($"    TryParse(s, provider, out var result) ? result : throw new global::System.FormatException(\"'\" + (s.Length > 64 ? s.Slice(0, 64).ToString() + \"...\" : s.ToString()) + \"' is not a valid {name} quantity.\");");
         w.Line();
         w.Open($"public static bool TryParse([global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, global::System.IFormatProvider? provider, [global::System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out {name} result)");
         w.Open("if (s is null)");
@@ -291,13 +291,36 @@ internal static class StructEmitter
         w.Line("number = global::System.MemoryExtensions.TrimEnd(s.Slice(0, s.Length - Symbol.Length));");
         w.Close();
         w.Line();
-        w.Open($"if (number.Length > 0 && {t}.TryParse(number, {styles}, culture, out var value))");
+        w.Open($"if (number.Length > 0 && HasValidGrouping(number, culture) && {t}.TryParse(number, {styles}, culture, out var value))");
         w.Line("result = new(value);");
         w.Line("return true;");
         w.Close();
         w.Line();
         w.Line("result = default;");
         w.Line("return false;");
+        w.Close();
+        w.Line();
+        // .NET accepts AllowThousands without checking group positions, so "44,1" would read as 441.
+        // The digits after the last group separator must form a full group, or the text is rejected.
+        w.Open("private static bool HasValidGrouping(global::System.ReadOnlySpan<char> number, global::System.IFormatProvider culture)");
+        w.Line("var nfi = global::System.Globalization.NumberFormatInfo.GetInstance(culture);");
+        w.Line("var sep = nfi.NumberGroupSeparator;");
+        w.Line("var size = nfi.NumberGroupSizes.Length > 0 ? nfi.NumberGroupSizes[0] : 0;");
+        w.Open("if (sep.Length == 0 || size == 0)");
+        w.Line("return true;");
+        w.Close();
+        w.Line();
+        w.Line("var last = global::System.MemoryExtensions.LastIndexOf(number, global::System.MemoryExtensions.AsSpan(sep));");
+        w.Open("if (last < 0)");
+        w.Line("return true;");
+        w.Close();
+        w.Line();
+        w.Line("var digits = 0;");
+        w.Open("for (var i = last + sep.Length; i < number.Length && number[i] >= '0' && number[i] <= '9'; i++)");
+        w.Line("digits++;");
+        w.Close();
+        w.Line();
+        w.Line("return digits == size;");
         w.Close();
     }
 
