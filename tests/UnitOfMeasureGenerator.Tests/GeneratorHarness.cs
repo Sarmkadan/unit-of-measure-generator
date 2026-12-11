@@ -25,10 +25,13 @@ internal static class GeneratorHarness
         CreateCompilation(sources.Select(s => (Path: "Input.cs", Source: s)).ToArray());
 
     public static CSharpCompilation CreateCompilation(params (string Path, string Source)[] files) =>
+        CreateCompilation("Generated" + Guid.NewGuid().ToString("N"), files);
+
+    public static CSharpCompilation CreateCompilation(string assemblyName, (string Path, string Source)[] files, params MetadataReference[] extraReferences) =>
         CSharpCompilation.Create(
-            "Generated" + Guid.NewGuid().ToString("N"),
+            assemblyName,
             files.Select(f => CSharpSyntaxTree.ParseText(f.Source, ParseOptions, path: f.Path)),
-            References.Value,
+            References.Value.AddRange(extraReferences),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 
     public static GeneratorDriver CreateDriver() =>

@@ -19,6 +19,7 @@ internal static class AttributeSource
             /// Declares a unit on a partial static class. Without <see cref="Of"/> the unit introduces a new base dimension;
             /// with <see cref="Of"/> it is a scaled form of an existing unit (value in this unit * <see cref="Scale"/> = value in <see cref="Of"/>).
             /// </summary>
+            [global::Microsoft.CodeAnalysis.Embedded]
             [global::System.AttributeUsage(global::System.AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
             internal sealed class UnitAttribute : global::System.Attribute
             {
@@ -51,6 +52,7 @@ internal static class AttributeSource
             /// <summary>
             /// Declares a unit whose dimension is the product or quotient of two other units, e.g. bytes per second.
             /// </summary>
+            [global::Microsoft.CodeAnalysis.Embedded]
             [global::System.AttributeUsage(global::System.AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
             internal sealed class DerivedUnitAttribute : global::System.Attribute
             {
@@ -78,6 +80,7 @@ internal static class AttributeSource
             /// <summary>
             /// Applied by the generator to every emitted quantity; consumed by the unit-mixing analyzer.
             /// </summary>
+            [global::Microsoft.CodeAnalysis.Embedded]
             [global::System.AttributeUsage(global::System.AttributeTargets.Struct, Inherited = false)]
             internal sealed class QuantityAttribute : global::System.Attribute
             {

@@ -15,7 +15,10 @@ public sealed class UnitGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         context.RegisterPostInitializationOutput(static ctx =>
-            ctx.AddSource(AttributeSource.HintName, SourceText.From(AttributeSource.Text, System.Text.Encoding.UTF8)));
+        {
+            ctx.AddEmbeddedAttributeDefinition();
+            ctx.AddSource(AttributeSource.HintName, SourceText.From(AttributeSource.Text, System.Text.Encoding.UTF8));
+        });
 
         var sets = context.SyntaxProvider.ForAttributeWithMetadataName(
             AttributeSource.UnitAttributeMetadataName,
