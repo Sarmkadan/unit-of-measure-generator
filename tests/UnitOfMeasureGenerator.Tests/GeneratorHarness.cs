@@ -22,9 +22,12 @@ internal static class GeneratorHarness
     public static readonly CSharpParseOptions ParseOptions = new(LanguageVersion.Latest);
 
     public static CSharpCompilation CreateCompilation(params string[] sources) =>
+        CreateCompilation(sources.Select(s => (Path: "Input.cs", Source: s)).ToArray());
+
+    public static CSharpCompilation CreateCompilation(params (string Path, string Source)[] files) =>
         CSharpCompilation.Create(
             "Generated" + Guid.NewGuid().ToString("N"),
-            sources.Select(s => CSharpSyntaxTree.ParseText(s, ParseOptions, path: "Input.cs")),
+            files.Select(f => CSharpSyntaxTree.ParseText(f.Source, ParseOptions, path: f.Path)),
             References.Value,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
 
@@ -34,9 +37,12 @@ internal static class GeneratorHarness
             parseOptions: ParseOptions,
             driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
 
-    public static GeneratorResult Run(params string[] sources)
+    public static GeneratorResult Run(params string[] sources) => RunFiles(sources.Select(s => (Path: "Input.cs", Source: s)).ToArray());
+
+    /// <summary>Like <see cref="Run(string[])"/>, but each source gets its own file path.</summary>
+    public static GeneratorResult RunFiles(params (string Path, string Source)[] files)
     {
-        var compilation = CreateCompilation(sources);
+        var compilation = CreateCompilation(files);
         var driver = CreateDriver().RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorDiagnostics);
         return new GeneratorResult(driver, (CSharpCompilation)output, generatorDiagnostics);
     }

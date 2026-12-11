@@ -14,44 +14,128 @@ namespace UnitOfMeasureGenerator;
 /// </summary>
 internal static class UnitDeclarationParser
 {
+    private enum AttributeKind
+    {
+        Other,
+        Unit,
+        Derived,
+    }
+
+    /// <summary>One partial declaration of the class with its attributes already classified.</summary>
+    private sealed record Part(ClassDeclarationSyntax Syntax, SemanticModel Model, List<(AttributeSyntax Attribute, AttributeKind Kind)> Attributes);
+
     public static UnitSetModel Parse(GeneratorAttributeSyntaxContext context, CancellationToken cancellationToken)
     {
-        var classSyntax = (ClassDeclarationSyntax)context.TargetNode;
+        var targetSyntax = (ClassDeclarationSyntax)context.TargetNode;
         var symbol = (INamedTypeSymbol)context.TargetSymbol;
+        var ns = symbol.ContainingNamespace.IsGlobalNamespace ? null : symbol.ContainingNamespace.ToDisplayString();
+
+        // Units may be split across partial declarations; the first declaration with a unit owns the whole set.
+        var parts = CollectParts(context, symbol, cancellationToken);
+        var primary = parts.FirstOrDefault(p => p.Attributes.Any(a => a.Kind == AttributeKind.Unit));
+        if (primary is null || primary.Syntax != targetSyntax)
+        {
+            return new UnitSetModel(ns, symbol.Name, new List<UnitModel>().ToEquatableArray(), new List<DiagnosticInfo>().ToEquatableArray());
+        }
+
         var diagnostics = new List<DiagnosticInfo>();
 
-        var isStatic = classSyntax.Modifiers.Any(SyntaxKind.StaticKeyword);
-        var isPartial = classSyntax.Modifiers.Any(SyntaxKind.PartialKeyword);
+        var isStatic = primary.Syntax.Modifiers.Any(SyntaxKind.StaticKeyword);
+        var isPartial = primary.Syntax.Modifiers.Any(SyntaxKind.PartialKeyword);
         if (!isStatic || !isPartial)
         {
-            diagnostics.Add(DiagnosticInfo.Create(Descriptors.NotPartialStatic, LocationInfo.From(classSyntax.Identifier.GetLocation()), symbol.Name));
+            diagnostics.Add(DiagnosticInfo.Create(Descriptors.NotPartialStatic, LocationInfo.From(primary.Syntax.Identifier.GetLocation()), symbol.Name));
         }
 
         var units = new List<UnitModel>();
-        foreach (var attribute in classSyntax.AttributeLists.SelectMany(l => l.Attributes))
+        foreach (var part in parts)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var name = SimpleName(attribute.Name);
-            if (name is "Unit" or "UnitAttribute")
+            foreach (var (attribute, kind) in part.Attributes)
             {
-                var unit = ParseUnit(attribute, context.SemanticModel, diagnostics, cancellationToken);
-                if (unit is not null)
+                cancellationToken.ThrowIfCancellationRequested();
+                if (kind == AttributeKind.Unit)
                 {
-                    units.Add(unit);
+                    var unit = ParseUnit(attribute, part.Model, diagnostics, cancellationToken);
+                    if (unit is not null)
+                    {
+                        units.Add(unit);
+                    }
                 }
-            }
-            else if (name is "DerivedUnit" or "DerivedUnitAttribute")
-            {
-                var unit = ParseDerived(attribute, context.SemanticModel, diagnostics, cancellationToken);
-                if (unit is not null)
+                else if (kind == AttributeKind.Derived)
                 {
-                    units.Add(unit);
+                    var unit = ParseDerived(attribute, part.Model, diagnostics, cancellationToken);
+                    if (unit is not null)
+                    {
+                        units.Add(unit);
+                    }
                 }
             }
         }
 
-        var ns = symbol.ContainingNamespace.IsGlobalNamespace ? null : symbol.ContainingNamespace.ToDisplayString();
         return new UnitSetModel(ns, symbol.Name, units.ToEquatableArray(), diagnostics.ToEquatableArray());
+    }
+
+    /// <summary>
+    /// Returns every declaration of <paramref name="symbol"/> in a stable order (file path, then position), with each
+    /// attribute classified by what it binds to. Attributes are matched by symbol, so aliases and fully qualified names
+    /// are recognised and a foreign type that happens to be called <c>Unit</c> is not.
+    /// </summary>
+    private static List<Part> CollectParts(GeneratorAttributeSyntaxContext context, INamedTypeSymbol symbol, CancellationToken cancellationToken)
+    {
+        var parts = new List<Part>();
+        var models = new Dictionary<SyntaxTree, SemanticModel>();
+        var references = symbol.DeclaringSyntaxReferences
+            .OrderBy(r => r.SyntaxTree.FilePath, StringComparer.Ordinal)
+            .ThenBy(r => r.Span.Start);
+
+        foreach (var reference in references)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (reference.GetSyntax(cancellationToken) is not ClassDeclarationSyntax syntax)
+            {
+                continue;
+            }
+
+            var tree = syntax.SyntaxTree;
+            if (!models.TryGetValue(tree, out var model))
+            {
+                model = tree == context.SemanticModel.SyntaxTree
+                    ? context.SemanticModel
+                    : context.SemanticModel.Compilation.GetSemanticModel(tree);
+                models[tree] = model;
+            }
+
+            var attributes = syntax.AttributeLists
+                .SelectMany(l => l.Attributes)
+                .Select(a => (a, Classify(a, model, cancellationToken)))
+                .ToList();
+            parts.Add(new Part(syntax, model, attributes));
+        }
+
+        return parts;
+    }
+
+    private static AttributeKind Classify(AttributeSyntax attribute, SemanticModel model, CancellationToken ct)
+    {
+        var info = model.GetSymbolInfo(attribute, ct);
+        var constructor = info.Symbol ?? info.CandidateSymbols.FirstOrDefault();
+        if (constructor is not null)
+        {
+            return constructor.ContainingType?.ToDisplayString() switch
+            {
+                "UnitOfMeasure.UnitAttribute" => AttributeKind.Unit,
+                "UnitOfMeasure.DerivedUnitAttribute" => AttributeKind.Derived,
+                _ => AttributeKind.Other,
+            };
+        }
+
+        // Without any symbol (unresolvable type), fall back to the spelling.
+        return SimpleName(attribute.Name) switch
+        {
+            "Unit" or "UnitAttribute" => AttributeKind.Unit,
+            "DerivedUnit" or "DerivedUnitAttribute" => AttributeKind.Derived,
+            _ => AttributeKind.Other,
+        };
     }
 
     private static UnitModel? ParseUnit(AttributeSyntax attribute, SemanticModel model, List<DiagnosticInfo> diagnostics, CancellationToken ct)
