@@ -9,6 +9,8 @@ namespace UnitOfMeasureGenerator;
 /// Flags code that unwraps generated quantities to raw numbers and then mixes them across units:
 /// UOM001 reinterpreting a value as another unit, UOM002 comparing values of different units,
 /// UOM003 adding values of different units, UOM004 linear addition of logarithmic levels.
+/// Only a direct <c>.Value</c> read (optionally cast, parenthesised or behind <c>?.</c>) is recognised; a raw number
+/// stored in a local or field first loses its unit and is not tracked.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class UnitMixingAnalyzer : DiagnosticAnalyzer
@@ -140,14 +142,25 @@ public sealed class UnitMixingAnalyzer : DiagnosticAnalyzer
 
         public bool Logarithmic { get; }
 
+        /// <summary>
+        /// Unwraps casts, parentheses and <c>?.</c> access to find a <c>.Value</c> read. Returns null for anything else,
+        /// including raw numbers copied into locals.
+        /// </summary>
         public static QuantityValue? From(IOperation operation)
         {
-            while (operation is IConversionOperation { IsImplicit: true } conversion)
+            IOperation? current = operation;
+            while (current is IConversionOperation or IParenthesizedOperation or IConditionalAccessOperation)
             {
-                operation = conversion.Operand;
+                current = current switch
+                {
+                    IConversionOperation conversion => conversion.Operand,
+                    IParenthesizedOperation parenthesized => parenthesized.Operand,
+                    IConditionalAccessOperation conditional => conditional.WhenNotNull,
+                    _ => null,
+                };
             }
 
-            if (operation is not IPropertyReferenceOperation { Property.Name: "Value" } property)
+            if (current is not IPropertyReferenceOperation { Property.Name: "Value" } property)
             {
                 return null;
             }

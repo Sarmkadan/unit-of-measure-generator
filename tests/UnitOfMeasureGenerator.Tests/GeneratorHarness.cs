@@ -40,19 +40,38 @@ internal static class GeneratorHarness
             parseOptions: ParseOptions,
             driverOptions: new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: true));
 
+    /// <summary>Quantities from the shipped UnitOfMeasureGenerator.Packs.Audio assembly (compiled output, not source).</summary>
+    public static readonly MetadataReference PacksAudio =
+        MetadataReference.CreateFromFile(typeof(UnitOfMeasureGenerator.Packs.Audio.AudioUnits).Assembly.Location);
+
     public static GeneratorResult Run(params string[] sources) => RunFiles(sources.Select(s => (Path: "Input.cs", Source: s)).ToArray());
 
     /// <summary>Like <see cref="Run(string[])"/>, but each source gets its own file path.</summary>
-    public static GeneratorResult RunFiles(params (string Path, string Source)[] files)
+    public static GeneratorResult RunFiles(params (string Path, string Source)[] files) => RunCompilation(CreateCompilation(files));
+
+    private static GeneratorResult RunCompilation(CSharpCompilation compilation)
     {
-        var compilation = CreateCompilation(files);
         var driver = CreateDriver().RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorDiagnostics);
         return new GeneratorResult(driver, (CSharpCompilation)output, generatorDiagnostics);
     }
 
-    public static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(params string[] sources)
+    public static Task<ImmutableArray<Diagnostic>> AnalyzeAsync(params string[] sources) =>
+        AnalyzeFilesAsync(sources.Select(s => (Path: "Input.cs", Source: s)).ToArray());
+
+    /// <summary>Like <see cref="AnalyzeAsync(string[])"/>, but each source gets its own file path (for generated-file checks).</summary>
+    public static Task<ImmutableArray<Diagnostic>> AnalyzeFilesAsync(params (string Path, string Source)[] files) =>
+        AnalyzeCompilationAsync(CreateCompilation(files));
+
+    /// <summary>Like <see cref="AnalyzeAsync(string[])"/>, with an extra metadata reference such as <see cref="PacksAudio"/>.</summary>
+    public static Task<ImmutableArray<Diagnostic>> AnalyzeWithReferencesAsync(MetadataReference reference, params string[] sources) =>
+        AnalyzeCompilationAsync(CreateCompilation(
+            "Generated" + Guid.NewGuid().ToString("N"),
+            sources.Select(s => (Path: "Input.cs", Source: s)).ToArray(),
+            reference));
+
+    private static async Task<ImmutableArray<Diagnostic>> AnalyzeCompilationAsync(CSharpCompilation compilation)
     {
-        var result = Run(sources);
+        var result = RunCompilation(compilation);
         result.AssertNoCompileErrors();
         var withAnalyzer = result.Output.WithAnalyzers(ImmutableArray.Create<DiagnosticAnalyzer>(new UnitMixingAnalyzer()));
         var diagnostics = await withAnalyzer.GetAnalyzerDiagnosticsAsync();
