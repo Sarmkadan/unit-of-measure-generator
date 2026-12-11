@@ -101,23 +101,56 @@ internal static class UnitGraphBuilder
     private const double MaxScale = 1e150;
     private const double MinScale = 1e-150;
 
-    public static UnitGraph Build(IEnumerable<UnitModel> models)
+    /// <summary>Names the generated code uses for its own members and injected types; a unit with one of them cannot be emitted.</summary>
+    private static readonly string[] ReservedNames =
+    {
+        "Value", "Symbol", "Unit", "Quantity", "UnitAttribute", "QuantityAttribute", "DerivedUnitAttribute", "DerivedUnit",
+    };
+
+    private const string JsonConverterSuffix = "JsonConverter";
+
+    /// <summary>
+    /// Builds the graph of a unit set. Units whose name clashes with generated code (reserved names, the set class,
+    /// or the JSON converter of another unit) are reported with UOMG004 and left out; the rest of the set still resolves.
+    /// </summary>
+    public static UnitGraph Build(IEnumerable<UnitModel> models, string? setClassName = null)
     {
         var diagnostics = new List<DiagnosticInfo>();
-        var byName = new Dictionary<string, UnitModel>(StringComparer.Ordinal);
-        var ordered = new List<UnitModel>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var declared = new List<UnitModel>();
         foreach (var model in models)
         {
-            if (byName.ContainsKey(model.Name))
+            if (ReservedReason(model.Name, setClassName) is { } reason)
+            {
+                diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidDeclaration, model.Location, model.Name, reason));
+                continue;
+            }
+
+            if (!seen.Add(model.Name))
             {
                 diagnostics.Add(DiagnosticInfo.Create(Descriptors.DuplicateUnit, model.Location, model.Name));
                 continue;
             }
 
-            byName.Add(model.Name, model);
+            declared.Add(model);
+        }
+
+        var ordered = new List<UnitModel>();
+        foreach (var model in declared)
+        {
+            var owner = model.Name.EndsWith(JsonConverterSuffix, StringComparison.Ordinal)
+                ? model.Name.Substring(0, model.Name.Length - JsonConverterSuffix.Length)
+                : null;
+            if (owner is not null && seen.Contains(owner))
+            {
+                diagnostics.Add(DiagnosticInfo.Create(Descriptors.InvalidDeclaration, model.Location, model.Name, "the name collides with the generated JSON converter of '" + owner + "'"));
+                continue;
+            }
+
             ordered.Add(model);
         }
 
+        var byName = ordered.ToDictionary(m => m.Name, StringComparer.Ordinal);
         var resolved = new Dictionary<string, ResolvedUnit?>(StringComparer.Ordinal);
         var visiting = new HashSet<string>(StringComparer.Ordinal);
         var result = new List<ResolvedUnit>();
@@ -133,6 +166,22 @@ internal static class UnitGraphBuilder
         ValidateDimensions(result, diagnostics);
         ValidateSymbols(result, diagnostics);
         return new UnitGraph(result, diagnostics);
+    }
+
+    /// <summary>Returns why a unit name cannot be emitted, or null when it does not clash with generated code.</summary>
+    private static string? ReservedReason(string name, string? setClassName)
+    {
+        if (Array.IndexOf(ReservedNames, name) >= 0)
+        {
+            return "the name is reserved: the generated code already declares a member or type with it";
+        }
+
+        if (setClassName is not null && name == setClassName)
+        {
+            return "the name is the same as the unit set class '" + setClassName + "'";
+        }
+
+        return null;
     }
 
     /// <summary>Reports every unit whose symbol was already used by an earlier unit of the same dimension.</summary>

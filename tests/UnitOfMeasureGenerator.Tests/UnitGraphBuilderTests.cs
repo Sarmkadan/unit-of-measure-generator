@@ -186,4 +186,40 @@ public class UnitGraphBuilderTests
         Assert.Contains(graph.Units, u => u.Name == "Big");
         Assert.Contains(graph.Units, u => u.Name == "Small");
     }
+
+    [Fact]
+    public void ReservedName_Value_ReportsUomg004()
+    {
+        var graph = UnitGraphBuilder.Build(new[] { Base("Value"), Base("Seconds") }, "Units");
+
+        var diagnostic = Assert.Single(graph.Diagnostics);
+        Assert.Equal("UOMG004", diagnostic.Id);
+        Assert.Equal("Value", diagnostic.Arguments[0]);
+        Assert.Contains("reserved", diagnostic.Arguments[1], StringComparison.Ordinal);
+        Assert.Equal(new[] { "Seconds" }, graph.Units.Select(u => u.Name).ToArray());
+    }
+
+    [Fact]
+    public void NameEqualToSetClass_ReportsUomg004()
+    {
+        var graph = UnitGraphBuilder.Build(new[] { Base("Units"), Base("Seconds") }, "Units");
+
+        var diagnostic = Assert.Single(graph.Diagnostics);
+        Assert.Equal("UOMG004", diagnostic.Id);
+        Assert.Contains("set class 'Units'", diagnostic.Arguments[1], StringComparison.Ordinal);
+        Assert.Equal(new[] { "Seconds" }, graph.Units.Select(u => u.Name).ToArray());
+    }
+
+    [Fact]
+    public void NameCollidingWithConverterOfAnotherUnit_ReportsUomg004()
+    {
+        var graph = UnitGraphBuilder.Build(new[] { Base("Hertz"), Base("HertzJsonConverter"), Base("Seconds"), Derived("Samples", "Hertz", "*", "Seconds") });
+
+        var diagnostic = Assert.Single(graph.Diagnostics);
+        Assert.Equal("UOMG004", diagnostic.Id);
+        Assert.Equal("HertzJsonConverter", diagnostic.Arguments[0]);
+        Assert.Contains("JSON converter of 'Hertz'", diagnostic.Arguments[1], StringComparison.Ordinal);
+        Assert.Equal(new[] { "Hertz", "Seconds", "Samples" }, graph.Units.Select(u => u.Name).ToArray());
+        Assert.Equal("Hertz*Seconds", graph.Units.Single(u => u.Name == "Samples").Dimension.ToString());
+    }
 }

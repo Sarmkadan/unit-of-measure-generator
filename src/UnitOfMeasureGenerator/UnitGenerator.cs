@@ -42,29 +42,13 @@ public sealed class UnitGenerator : IIncrementalGenerator
             context.ReportDiagnostic(diagnostic.ToDiagnostic());
         }
 
-        var graph = UnitGraphBuilder.Build(set.Units);
+        var graph = UnitGraphBuilder.Build(set.Units, set.ClassName);
         foreach (var diagnostic in graph.Diagnostics)
         {
             context.ReportDiagnostic(diagnostic.ToDiagnostic());
         }
 
         var prefix = set.Namespace is null ? set.ClassName : set.Namespace + "." + set.ClassName;
-
-        // The generated converter of a unit "X" is named "XJsonConverter", which is also the name a user unit can take.
-        // Keep the user's unit out of the output and report it, so that the type names stay unique.
-        var skipped = new HashSet<string>(StringComparer.Ordinal);
-        if (options.SystemTextJson)
-        {
-            var byName = graph.Units.ToDictionary(u => u.Name, StringComparer.Ordinal);
-            foreach (var unit in graph.Units)
-            {
-                var converterName = unit.Name + "JsonConverter";
-                if (byName.ContainsKey(converterName) && skipped.Add(converterName))
-                {
-                    context.ReportDiagnostic(DiagnosticInfo.Create(Descriptors.InvalidDeclaration, unit.Model.Location, converterName, "the name collides with the generated JSON converter of '" + unit.Name + "'").ToDiagnostic());
-                }
-            }
-        }
 
         // Roslyn compares hint names case-insensitively, while C# does not: "Kb" and "KB" are distinct types with clashing hints.
         var hintNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -89,11 +73,6 @@ public sealed class UnitGenerator : IIncrementalGenerator
         foreach (var unit in graph.Units)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (skipped.Contains(unit.Name))
-            {
-                continue;
-            }
-
             context.AddSource(Unique($"{prefix}.{unit.Name}.g.cs"), SourceText.From(StructEmitter.Emit(set, graph, unit, options), System.Text.Encoding.UTF8));
             if (options.SystemTextJson)
             {

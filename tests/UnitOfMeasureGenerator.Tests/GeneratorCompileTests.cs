@@ -446,4 +446,24 @@ public class GeneratorCompileTests
         Assert.DoesNotContain(result.GeneratorDiagnostics, d => d.Id == "CS8785");
         Assert.Contains(result.Driver.GetRunResult().Results.Single().GeneratedSources, s => s.HintName.EndsWith(".A.g.cs", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void ReservedUnitName_ReportsOnlyUomg004_AndGeneratedCodeCompiles()
+    {
+        var result = GeneratorHarness.Run("""
+            using UnitOfMeasure;
+
+            namespace Demo;
+
+            [Unit("Value", Symbol = "v")]
+            [Unit("Seconds", Symbol = "s")]
+            public static partial class Units
+            {
+            }
+            """);
+
+        var diagnostic = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal("UOMG004", diagnostic.Id);
+        Assert.Empty(result.CompileErrors);
+    }
 }
