@@ -50,8 +50,22 @@ internal sealed class CodeWriter
             throw new ArgumentOutOfRangeException(nameof(value), value, "Literal must be finite.");
         }
 
-        return value.ToString("R", CultureInfo.InvariantCulture) + "d";
+        // "R" is not guaranteed to round-trip on .NET Framework, so pick the shortest
+        // precision that parses back to the same bits on whichever runtime hosts the generator.
+        var bits = BitConverter.DoubleToInt64Bits(value);
+        foreach (var format in RoundTripFormats)
+        {
+            var text = value.ToString(format, CultureInfo.InvariantCulture);
+            if (BitConverter.DoubleToInt64Bits(double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture)) == bits)
+            {
+                return text + "d";
+            }
+        }
+
+        throw new InvalidOperationException($"No round-trippable representation found for {value.ToString("G17", CultureInfo.InvariantCulture)}.");
     }
+
+    private static readonly string[] RoundTripFormats = { "G15", "G16", "G17" };
 
     /// <summary>Escapes a string as a C# regular string literal. Control and line-separator characters become <c>\uXXXX</c>.</summary>
     public static string Literal(string value)
