@@ -27,6 +27,7 @@ public sealed class UnitMixingAnalyzer : DiagnosticAnalyzer
         context.EnableConcurrentExecution();
         context.RegisterOperationAction(AnalyzeBinary, OperationKind.Binary);
         context.RegisterOperationAction(AnalyzeArgument, OperationKind.Argument);
+        context.RegisterOperationAction(AnalyzeAssignment, OperationKind.SimpleAssignment);
     }
 
     private static void AnalyzeBinary(OperationAnalysisContext context)
@@ -75,9 +76,11 @@ public sealed class UnitMixingAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeArgument(OperationAnalysisContext context)
     {
         var argument = (IArgumentOperation)context.Operation;
+        var parameter = argument.Parameter;
         var source = QuantityValue.From(argument.Value);
-        var targetType = argument.Parameter?.ContainingType;
-        if (source is null || targetType is null || QuantityValue.ReadAttribute(targetType) is null)
+        var targetType = parameter?.ContainingType;
+        if (parameter is null || source is null || targetType is null || QuantityValue.ReadAttribute(targetType) is null
+            || !IsWrappingParameter(parameter))
         {
             return;
         }
@@ -86,6 +89,39 @@ public sealed class UnitMixingAnalyzer : DiagnosticAnalyzer
         {
             context.ReportDiagnostic(Diagnostic.Create(Descriptors.ValueAcrossUnits, argument.Syntax.GetLocation(), source.Type.Name, targetType.Name));
         }
+    }
+
+    private static void AnalyzeAssignment(OperationAnalysisContext context)
+    {
+        var assignment = (ISimpleAssignmentOperation)context.Operation;
+        if (assignment.Target is not IPropertyReferenceOperation { Property.Name: "Value" } target)
+        {
+            return;
+        }
+
+        var targetType = target.Property.ContainingType;
+        if (QuantityValue.ReadAttribute(targetType) is null)
+        {
+            return;
+        }
+
+        var source = QuantityValue.From(assignment.Value);
+        if (source is not null && !SymbolEqualityComparer.Default.Equals(source.Type, targetType))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(Descriptors.ValueAcrossUnits, assignment.Syntax.GetLocation(), source.Type.Name, targetType.Name));
+        }
+    }
+
+    /// <summary>True when the parameter belongs to a constructor or a static <c>From</c> factory that wraps a raw number.</summary>
+    private static bool IsWrappingParameter(IParameterSymbol parameter)
+    {
+        if (parameter.ContainingSymbol is not IMethodSymbol method || method.Parameters.Length != 1)
+        {
+            return false;
+        }
+
+        return method.MethodKind == MethodKind.Constructor
+            || (method.IsStatic && method.Name == "From");
     }
 
     /// <summary>A <c>quantity.Value</c> access, with the quantity's metadata.</summary>

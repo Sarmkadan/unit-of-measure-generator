@@ -23,6 +23,46 @@ public class AnalyzerTests
     }
 
     [Fact]
+    public async Task WithExpressionAcrossUnits_ReportsUom001()
+    {
+        Assert.Equal(new[] { "UOM001" }, await Ids("var t = s with { Value = hz.Value };"));
+    }
+
+    [Fact]
+    public async Task ObjectInitializerAcrossUnits_ReportsUom001()
+    {
+        Assert.Equal(new[] { "UOM001" }, await Ids("var t = new Seconds { Value = ms.Value };"));
+    }
+
+    [Fact]
+    public async Task WithExpressionSameUnit_IsClean()
+    {
+        Assert.Empty(await Ids("var t = s with { Value = s.Value * 2 };"));
+    }
+
+    [Fact]
+    public async Task NonWrappingMethodOnQuantity_IsClean()
+    {
+        Assert.Empty(await Ids("var l = Decibels.FromLinear(hz.Value);"));
+    }
+
+    [Fact]
+    public async Task UserPartialFactory_IsClean()
+    {
+        const string partial = """
+            namespace Demo;
+            public readonly partial record struct Seconds
+            {
+                public static Seconds FromCount(double count, double rate) => new(count / rate);
+            }
+            """;
+
+        var diagnostics = await GeneratorHarness.AnalyzeAsync(TestSources.Audio, partial, Code("var t = Seconds.FromCount(hz.Value, 2);"));
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
     public async Task ComparingDifferentUnits_ReportsUom002()
     {
         var diagnostics = await GeneratorHarness.AnalyzeAsync(TestSources.Audio, Code("var x = hz.Value > s.Value;"));
